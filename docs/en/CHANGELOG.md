@@ -6,6 +6,7 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-09-26
 
+- Migrates the former Guilds button left in persisted Lobby menu configurations, preventing a duplicate slot from disabling the plugin after the Clans rename.
 - Immediately renames the complete Guild system to Clans: a single `/clan` command, dedicated code and interfaces, migrated `clans.*` configuration, and a lossless `V013` schema rename.
 - Adds a versioned language-editor tab for exact words and phrases that machine translation must always preserve.
 - Fixes the MiniMessage rendering of the whitelist status in `/tropi info`, applying its color without displaying formatting tags.

@@ -45,6 +45,7 @@ public final class MenuTemplateRegistry implements UiReloadParticipant {
         catch (java.io.IOException error) { throw new IllegalStateException("Unable to update menus.yml", error); }
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         boolean migrated = removeLegacyProfileClansButton(yaml);
+        migrated |= removeLegacySocialGuildsButton(yaml);
         migrated |= useNeutralGameSelectorFrame(yaml);
         if (migrated) {
             try {
@@ -118,6 +119,26 @@ public final class MenuTemplateRegistry implements UiReloadParticipant {
         if (clans == null || clans.getInt("slot", -1) != 24
                 || !"open_clans".equals(clans.getString("action"))) return false;
         buttons.set("clans", null);
+        return true;
+    }
+
+    /**
+     * Removes the former Guilds tab after the social menu was renamed to Clans.
+     *
+     * <p>{@link fr.tropicube.core.util.ConfigUpdater} preserves unknown persisted
+     * keys. It therefore adds the new Clans tab beside the former Guilds tab;
+     * both use slot 6 and would make the complete menu catalog invalid.</p>
+     *
+     * @param yaml persisted menu configuration to migrate.
+     * @return {@code true} when the legacy Guilds tab was removed.
+     */
+    static boolean removeLegacySocialGuildsButton(YamlConfiguration yaml) {
+        ConfigurationSection buttons = yaml.getConfigurationSection("menus.social.buttons");
+        if (buttons == null) return false;
+        ConfigurationSection guilds = buttons.getConfigurationSection("guilds");
+        if (guilds == null || guilds.getInt("slot", -1) != 6
+                || !"guilds".equals(guilds.getString("action"))) return false;
+        buttons.set("guilds", null);
         return true;
     }
 

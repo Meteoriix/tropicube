@@ -6,6 +6,7 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ### 2026-09-26
 
+- Migre l'ancien bouton Guildes encore présent dans les configurations de menu Lobby afin d'éviter un doublon de slot qui désactive le plugin après le passage aux Clans.
 - Renomme immédiatement l'ensemble du système Guildes en Clans : commande `/clan` unique, code et interfaces dédiés, configurations `clans.*` migrées et schéma SQL renommé sans perte par `V013`.
 - Ajoute à l'éditeur de langues un onglet versionné pour gérer les mots et phrases exacts que les traductions automatiques doivent toujours conserver.
 - Corrige le rendu MiniMessage de l'état de la whitelist dans `/tropi info` afin que sa couleur soit interprétée sans afficher les balises.

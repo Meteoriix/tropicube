@@ -33,6 +33,27 @@ class MenuTemplateRegistryTest {
     }
 
     @Test
+    void removesLegacySocialGuildsButtonWithoutRemovingClans() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("""
+                menus:
+                  social:
+                    buttons:
+                      guilds:
+                        slot: 6
+                        action: guilds
+                      clans:
+                        slot: 6
+                        action: clans
+                """);
+
+        assertTrue(MenuTemplateRegistry.removeLegacySocialGuildsButton(yaml));
+        assertNull(yaml.getConfigurationSection("menus.social.buttons.guilds"));
+        assertEquals("clans", yaml.getString("menus.social.buttons.clans.action"));
+        assertFalse(MenuTemplateRegistry.removeLegacySocialGuildsButton(yaml));
+    }
+
+    @Test
     void migratesTheDeployedGameSelectorToANeutralFrame() throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.loadFromString("""
