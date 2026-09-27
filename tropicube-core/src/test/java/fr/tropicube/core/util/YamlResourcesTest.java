@@ -496,7 +496,17 @@ class YamlResourcesTest {
         JsonObject customHeads = JsonParser.parseString(Files.readString(
                 configs.resolve("Geyser-Velocity/custom_mappings/tropicube-heads.json"))).getAsJsonObject();
         assertEquals(1, customHeads.get("format_version").getAsInt());
-        assertEquals(11, customHeads.getAsJsonObject("skulls").getAsJsonArray("skin_hash").size());
+        Set<String> registeredHeadTextures = new HashSet<>();
+        customHeads.getAsJsonObject("skulls").getAsJsonArray("skin_hash")
+                .forEach(value -> registeredHeadTextures.add(value.getAsString()));
+        assertEquals(14, registeredHeadTextures.size());
+        assertTrue(registeredHeadTextures.containsAll(Set.of(
+                "c2508e2ca6500bce30539c388842a5672b7bc29a6876dd6a5025672e252d25da",
+                "e5cfd5c354dd2b0871bff2c7df18e59371ff706874715e21f62c689048c3c636",
+                "91ccbebe26a604229b259121e192b39968e74792fee26f5aa8764c298eb277d",
+                "8d4881fefdce1d4fc77611209a092b1b0e85db0a90bd76f418d802771388697f",
+                "c9aa6c4955a8526b117c510b59a097541e46b057ee08372319e94e8324260222"
+        )));
 
         assertEquals(".", floodgate.getString("username-prefix"));
         assertEquals("key.pem", floodgate.getString("key-file-name"));

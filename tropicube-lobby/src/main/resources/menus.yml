@@ -490,7 +490,7 @@ menus:
         required: true
       clans:
         slot: 6
-        material: SHIELD
+        material: PLAYER_HEAD
         name-key: clan-ui.tab
         lore-key: clan-ui.tab-action
         action: clans

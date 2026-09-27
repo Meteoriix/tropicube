@@ -2,6 +2,7 @@ package fr.tropicube.lobby.gui;
 
 import fr.tropicube.core.TropicubeCore;
 import fr.tropicube.core.menu.NetworkMenuStyle;
+import fr.tropicube.core.util.MessageStyle;
 import fr.tropicube.docker.model.PartySnapshot;
 import fr.tropicube.lobby.utils.ItemBuilder;
 import fr.tropicube.lobby.utils.LangHelper;
@@ -24,8 +25,7 @@ import java.util.UUID;
 
 /** Three-tab social menu whose holder contains immutable actions instead of trusting item text. */
 public final class SocialGUI {
-    static final String FRIENDS_HEAD_ID = "117085";
-    static final String PARTY_HEAD_ID = "117095";
+    private static final int MANGROVE_WOOD_A_HEAD_ID = 117080;
     public static final int SIZE = 54;
     public static final int FRIENDS_TAB_SLOT = 2;
     public static final int PARTY_TAB_SLOT = 4;
@@ -54,13 +54,9 @@ public final class SocialGUI {
         holder.inventory = inventory;
         NetworkMenuStyle.applyFrame(inventory, player, LangHelper.menuFrame("social"));
 
-        inventory.setItem(FRIENDS_TAB_SLOT, navigationItem(player, FRIENDS_HEAD_ID,
-                "social.menu-friends", view == View.FRIENDS));
-        inventory.setItem(PARTY_TAB_SLOT, navigationItem(player, PARTY_HEAD_ID,
-                "social.menu-party", view == View.PARTY));
-        inventory.setItem(CLANS_TAB_SLOT, new ItemBuilder(Material.SHIELD)
-                .name(LangHelper.get(player, "clan-ui.tab"))
-                .lore(LangHelper.get(player, "clan-ui.tab-action")).build());
+        inventory.setItem(FRIENDS_TAB_SLOT, navigationItem(player, NavigationTab.FRIENDS, view == View.FRIENDS));
+        inventory.setItem(PARTY_TAB_SLOT, navigationItem(player, NavigationTab.PARTY, view == View.PARTY));
+        inventory.setItem(CLANS_TAB_SLOT, navigationItem(player, NavigationTab.CLANS, false));
         actions.put(CLANS_TAB_SLOT, new Action(ActionType.OPEN_CLANS, ""));
         actions.put(FRIENDS_TAB_SLOT, new Action(ActionType.OPEN_FRIENDS, ""));
         actions.put(PARTY_TAB_SLOT, new Action(ActionType.OPEN_PARTY, ""));
@@ -173,16 +169,28 @@ public final class SocialGUI {
         }
     }
 
-    static ItemStack navigationItem(Player player, String headId, String nameKey, boolean active) {
-        ItemBuilder item = new ItemBuilder(headDatabaseIcon(headId)).name(LangHelper.get(player, nameKey));
-        item.lore(LangHelper.get(player, headId.equals(FRIENDS_HEAD_ID)
-                ? "social.menu-friends-action" : "social.menu-party-action"),
+    static ItemStack navigationItem(Player player, NavigationTab tab, boolean active) {
+        String localizedName = LangHelper.get(player, tab.nameKey);
+        ItemBuilder item = new ItemBuilder(headDatabaseIcon(headIdForLocalizedLabel(localizedName))).name(localizedName);
+        item.lore(LangHelper.get(player, tab.actionKey),
                 LangHelper.get(player, active ? "clan-ui.active" : "clan-ui.available"));
         if (active) item.glow(player);
         return item.build();
     }
 
+    /** Resolves the contiguous HeadDatabase Mangrove Wood A-Z series from the first visible letter. */
+    static String headIdForLocalizedLabel(String localizedName) {
+        int letter = MessageStyle.plain(localizedName).codePoints()
+                .filter(Character::isLetter)
+                .map(Character::toUpperCase)
+                .findFirst()
+                .orElse(-1);
+        if (letter < 'A' || letter > 'Z') return null;
+        return Integer.toString(MANGROVE_WOOD_A_HEAD_ID + letter - 'A');
+    }
+
     private static ItemStack headDatabaseIcon(String headId) {
+        if (headId == null) return new ItemStack(Material.PLAYER_HEAD);
         try {
             if (Bukkit.getPluginManager().getPlugin("TropicubeCore") instanceof TropicubeCore core) {
                 HeadDatabaseAPI api = core.getHeadDatabaseManager().getHeadDatabaseAPI();
@@ -196,6 +204,20 @@ public final class SocialGUI {
     }
 
     public enum View { FRIENDS, PARTY }
+
+    enum NavigationTab {
+        FRIENDS("social.menu-friends", "social.menu-friends-action"),
+        PARTY("social.menu-party", "social.menu-party-action"),
+        CLANS("clan-ui.tab", "clan-ui.tab-action");
+
+        private final String nameKey;
+        private final String actionKey;
+
+        NavigationTab(String nameKey, String actionKey) {
+            this.nameKey = nameKey;
+            this.actionKey = actionKey;
+        }
+    }
 
     public record FriendEntry(UUID playerId, String username, boolean online, ResolvableProfile profile) {
         public FriendEntry {

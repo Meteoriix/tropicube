@@ -117,7 +117,7 @@ The runtime file `plugins/TropicubeFallenKingdoms/active-session.lock` is create
 
 - confirm Velocity can reach Redis, MySQL, and the Docker socket proxy;
 - confirm Java connects through `25565/tcp` and Bedrock through `BEDROCK_PORT/udp`;
-- confirm the required Geyser pack loads, menus omit decorative panes, all eleven HeadDatabase icons render, and dynamic player entries use their status icons without a Steve fallback;
+- confirm the required Geyser pack loads, menus omit decorative panes, all fourteen HeadDatabase icons render, including Social's localized letters, and dynamic player entries use their status icons without a Steve fallback;
 - run `geyser connectiontest <public-host> <BEDROCK_PORT>` from the Velocity console after firewall/NAT changes;
 - confirm Paper receives forwarded identities and cannot be reached publicly;
 - confirm lobby selectors reflect `GAME_WAITING`, `GAME_STARTING`, `GAME_PLAYING`, and `GAME_ENDING` correctly;

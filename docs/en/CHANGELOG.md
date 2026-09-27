@@ -4,6 +4,10 @@ This document records functional, technical, and operational changes. Entries ar
 
 ## Unreleased
 
+### 2026-09-27
+
+- Replaces the Social menu's Clans shield with a wooden HeadDatabase letter and adapts all three tab letters to the player's French, English, German, or Spanish label.
+
 ### 2026-09-26
 
 - Migrates the former Guilds button left in persisted Lobby menu configurations, preventing a duplicate slot from disabling the plugin after the Clans rename.

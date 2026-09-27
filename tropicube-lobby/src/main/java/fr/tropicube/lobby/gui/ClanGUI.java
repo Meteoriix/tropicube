@@ -170,12 +170,11 @@ public final class ClanGUI {
         Holder holder = new Holder(screen, clanId);
         holder.inventory = Bukkit.createInventory(holder, LangHelper.menuSize("social"), LangHelper.component(player, titleKey(screen.view())));
         NetworkMenuStyle.applyFrame(holder.inventory, player, LangHelper.menuFrame("social"));
-        holder.inventory.setItem(2, SocialGUI.navigationItem(player, SocialGUI.FRIENDS_HEAD_ID, "social.menu-friends", false));
-        holder.inventory.setItem(4, SocialGUI.navigationItem(player, SocialGUI.PARTY_HEAD_ID, "social.menu-party", false));
+        holder.inventory.setItem(2, SocialGUI.navigationItem(player, SocialGUI.NavigationTab.FRIENDS, false));
+        holder.inventory.setItem(4, SocialGUI.navigationItem(player, SocialGUI.NavigationTab.PARTY, false));
         holder.actions.put(2, new ClanScreen.Action(FRIENDS));
         holder.actions.put(4, new ClanScreen.Action(PARTY));
-        holder.inventory.setItem(6, new ItemBuilder(Material.SHIELD).name(LangHelper.get(player, "clan-ui.tab"))
-                .lore(LangHelper.get(player, "clan-ui.tab-action"), LangHelper.get(player, "clan-ui.active")).glow(player).build());
+        holder.inventory.setItem(6, SocialGUI.navigationItem(player, SocialGUI.NavigationTab.CLANS, true));
         holder.actions.put(6, new ClanScreen.Action(HOME));
         item(player, holder, 45, Material.ARROW, screen.view() == ClanScreen.View.HOME ? "clan-ui.back-social"
                 : screen.view() == ClanScreen.View.MEMBER ? "clan-ui.back-members" : "clan-ui.back", new ClanScreen.Action(BACK));
