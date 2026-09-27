@@ -38,6 +38,7 @@ class YamlResourcesTest {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(?:\\d+|[a-z][a-z0-9_]*)}");
     private static final Pattern NAMED_PLACEHOLDER = Pattern.compile("\\{([a-z][a-z0-9_]*)}");
     private static final Pattern POSITIONAL_PLACEHOLDER = Pattern.compile("\\{\\d+}");
+    private static final Pattern VISIBLE_PARTY_TERM = Pattern.compile("(?i)(?<!/)\\bparty\\b");
 
     @TempDir
     Path temporaryDirectory;
@@ -102,6 +103,17 @@ class YamlResourcesTest {
     void translationsKeepTheSamePlaceholders() {
         assertLanguagePlaceholdersMatch(Path.of("src/main/resources/languages"));
         assertLanguagePlaceholdersMatch(Path.of("../tropicube-velocity/src/main/resources/languages"));
+    }
+
+    @Test
+    void frenchPlayerMessagesUseGroupeInsteadOfParty() {
+        for (Path file : List.of(
+                Path.of("src/main/resources/languages/fr.yml"),
+                Path.of("../tropicube-velocity/src/main/resources/languages/fr.yml"))) {
+            leafValues(file).forEach((key, value) -> assertFalse(
+                    VISIBLE_PARTY_TERM.matcher(String.valueOf(value)).find(),
+                    () -> "Terme Party encore visible dans " + file + ": " + key));
+        }
     }
 
     @Test

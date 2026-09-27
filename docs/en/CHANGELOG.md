@@ -6,6 +6,7 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-09-27
 
+- Replaces “Party” with “Groupe” in all French player-facing text and now displays G on the corresponding Social tab.
 - Replaces the Social menu's Clans shield with a wooden HeadDatabase letter and adapts all three tab letters to the player's French, English, German, or Spanish label.
 
 ### 2026-09-26

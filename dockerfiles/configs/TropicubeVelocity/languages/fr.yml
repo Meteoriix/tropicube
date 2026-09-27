@@ -138,7 +138,7 @@ social:
   friend-join-connecting: "<tc><green>Connexion à la partie de <white>{player}</white>…"
   friend-join-spectator: "<tc><yellow>Partie déjà commencée : tu la rejoins en spectateur avec <white>{player}</white>."
   transfer-unavailable: "<tc><red>Le serveur de destination n'est plus disponible."
-  party-warp-full: "<tc><red>Il n'y a pas assez de places pour rassembler la party."
+  party-warp-full: "<tc><red>Il n'y a pas assez de places pour rassembler le groupe."
   party-following: "<tc><gray>Tu suis le chef <white>{player}</white>."
   party-warp-member-unavailable: "<tc><red>Ce membre ne peut pas être déplacé actuellement."
   party-warp-member-already: "<tc><yellow>{player} est déjà sur ton serveur."

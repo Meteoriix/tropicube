@@ -26,7 +26,7 @@ class SocialGUITest {
     @Test
     void socialTabHeadsFollowTheFirstVisibleLetterInEveryLanguage() {
         Map<String, Map<String, String>> expected = Map.of(
-                "fr", Map.of("social.menu-friends", "117080", "social.menu-party", "117095", "clan-ui.tab", "117082"),
+                "fr", Map.of("social.menu-friends", "117080", "social.menu-party", "117086", "clan-ui.tab", "117082"),
                 "en", Map.of("social.menu-friends", "117085", "social.menu-party", "117095", "clan-ui.tab", "117082"),
                 "de", Map.of("social.menu-friends", "117085", "social.menu-party", "117095", "clan-ui.tab", "117082"),
                 "es", Map.of("social.menu-friends", "117080", "social.menu-party", "117086", "clan-ui.tab", "117082")

@@ -6,6 +6,7 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ### 2026-09-27
 
+- Francise « Party » en « Groupe » dans tous les textes joueur français et affiche désormais la lettre G dans l'onglet Social correspondant.
 - Remplace le bouclier Clans du menu Social par une lettre en bois HeadDatabase et adapte les trois lettres d'onglet au libellé français, anglais, allemand ou espagnol du joueur.
 - Ajoute un cooldown global configurable entre les dégâts au cœur, limite la pose hors des bases à la TNT, charge une proportion configurable des Creepers naturels et réduit les libellés de royaumes à leur couleur dans le scoreboard et le menu d'équipe.
 
