@@ -6,6 +6,8 @@ public final class ProtectionRules {
         return !allies && (state == GameState.ASSAULT || state == GameState.SUDDEN_DEATH || (state == GameState.PVP && territory == Territory.COMMON));
     }
     public boolean allowsEnemyBaseEntry(GameState state) { return state == GameState.ASSAULT || state == GameState.SUDDEN_DEATH; }
+    /** Allows a kingdom to use its own gates and every gate in neutral territory. */
+    public boolean allowsGateAccess(KingdomId actor, KingdomId owner) { return owner == null || owner == actor; }
     public boolean allowsHeartDamage(GameState state) { return state == GameState.ASSAULT; }
     public boolean allowsPlacement(GameState state, Territory territory, boolean tnt, boolean forbidden) {
         if (forbidden || territory == Territory.OUTSIDE) return false;

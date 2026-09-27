@@ -15,6 +15,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.GameRules;
@@ -36,6 +37,7 @@ import fr.tropicube.language.PlaceholderValues;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.block.Block;
 import org.bukkit.block.Container;
+import org.bukkit.block.data.type.Gate;
 import org.bukkit.inventory.ItemStack;
 
 import java.time.Instant;
@@ -512,8 +514,25 @@ public final class GameSession {
         if (!state.state().active()) return true;
         PlayerSession runtime = players.get(player.getUniqueId());
         if (runtime == null || !runtime.surviving()) return false;
-        KingdomId owner = baseOwnerAt(location);
-        return owner == null || owner == runtime.kingdom();
+        return protections.allowsGateAccess(runtime.kingdom(), baseOwnerAt(location));
+    }
+
+    /** Checks every block cell crossed by a physical move without changing the gate state. */
+    public boolean mayCrossOpenGate(Player player, Location from, Location destination) {
+        if (!state.state().active()) return true;
+        PlayerSession runtime = players.get(player.getUniqueId());
+        if (runtime == null || runtime.state() == PlayerLifeState.SPECTATOR
+                || runtime.state() == PlayerLifeState.ELIMINATED) return true;
+        if (!Objects.equals(from.getWorld(), destination.getWorld())) return true;
+        return !MovementPath.crosses(from.getX(), from.getY(), from.getZ(),
+                destination.getX(), destination.getY(), destination.getZ(),
+                (x, y, z) -> blocksEnemyOpenGate(runtime.kingdom(), destination.getWorld().getBlockAt(x, y, z)));
+    }
+
+    private boolean blocksEnemyOpenGate(KingdomId actor, Block block) {
+        if (!Tag.FENCE_GATES.isTagged(block.getType()) || !(block.getBlockData() instanceof Gate gate) || !gate.isOpen())
+            return false;
+        return !protections.allowsGateAccess(actor, baseOwnerAt(block.getLocation()));
     }
 
     public boolean mayEnter(Player player, Location destination) {
@@ -533,6 +552,14 @@ public final class GameSession {
         if (now - baseEntryWarnings.getOrDefault(player.getUniqueId(), 0L) < 2_000L) return;
         baseEntryWarnings.put(player.getUniqueId(), now);
         hud.showActionBarAlert(player, "fk.enemy-base-locked", PlaceholderValues.empty(), 40L);
+    }
+
+    /** Shows the localized gate denial without allowing movement events to spam the actionbar. */
+    public void warnEnemyGateEntry(Player player) {
+        long now = System.currentTimeMillis();
+        if (now - baseEntryWarnings.getOrDefault(player.getUniqueId(), 0L) < 2_000L) return;
+        baseEntryWarnings.put(player.getUniqueId(), now);
+        hud.showActionBarAlert(player, "fk.enemy-gate-locked", PlaceholderValues.empty(), 40L);
     }
 
     public boolean mayExplosionChange(Block block) {

@@ -76,8 +76,12 @@ public final class ProtectionListener implements Listener {
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
     public void move(PlayerMoveEvent event) {
         Location destination = event.getTo();
-        if (destination != null && changedBlock(event.getFrom(), destination) && !session.mayEnter(event.getPlayer(), destination)) {
+        if (destination == null || !changedBlock(event.getFrom(), destination)) return;
+        if (!session.mayEnter(event.getPlayer(), destination)) {
             session.warnEnemyBaseEntry(event.getPlayer(), destination);
+            event.setTo(event.getFrom());
+        } else if (!session.mayCrossOpenGate(event.getPlayer(), event.getFrom(), destination)) {
+            session.warnEnemyGateEntry(event.getPlayer());
             event.setTo(event.getFrom());
         }
     }
@@ -125,15 +129,16 @@ public final class ProtectionListener implements Listener {
     public void vehicleMove(VehicleMoveEvent event) {
         Player passenger = event.getVehicle().getPassengers().stream().filter(Player.class::isInstance)
                 .map(Player.class::cast).findFirst().orElse(null);
-        if (passenger != null && !session.mayEnter(passenger, event.getTo())) {
-            session.warnEnemyBaseEntry(passenger, event.getTo());
-            event.getVehicle().teleport(event.getFrom());
-        }
+        if (passenger == null) return;
+        if (!session.mayEnter(passenger, event.getTo())) session.warnEnemyBaseEntry(passenger, event.getTo());
+        else if (session.mayCrossOpenGate(passenger, event.getFrom(), event.getTo())) return;
+        else session.warnEnemyGateEntry(passenger);
+        event.getVehicle().teleport(event.getFrom());
     }
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
     public void gate(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getClickedBlock() == null
-                || !event.getClickedBlock().getType().name().endsWith("_FENCE_GATE")) return;
+                || !org.bukkit.Tag.FENCE_GATES.isTagged(event.getClickedBlock().getType())) return;
         if (!session.mayToggleGate(event.getPlayer(), event.getClickedBlock().getLocation())) event.setCancelled(true);
     }
     private boolean sameTerritory(Location from, Location to) {

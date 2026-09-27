@@ -1283,6 +1283,7 @@ fk:
   map-selected: "<green>▶ Linksklick: für diese Karte stimmen"
   respawn-countdown: "<tc><yellow>Wiedereinstieg in <white>{seconds} s"
   enemy-base-locked: "<red>Die gegnerische Basis bleibt bis zum Angriff geschlossen."
+  enemy-gate-locked: "<tc><red>✖ Dieses Zauntor ist dem Königreich vorbehalten, dem diese Basis gehört."
   loot-refilled: "<tc><aqua>Tag {day}: Die Beutetruhen wurden neu befüllt."
   loot-deposit-forbidden: "<tc><red>✖ Aus diesen Truhen kann Beute nur entnommen werden."
   sb-title: "<aqua><bold>🏰 FALLEN KINGDOMS"

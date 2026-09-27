@@ -163,6 +163,8 @@ Normal gameplay uses menus and items. The waiting hotbar follows the SheepWars f
 
 Protection decisions combine match state, actor state, actor kingdom, target region, target kingdom, material, and action type. Ordinary blocks may only be placed in the allied base; common ground accepts TNT only, and enemy bases accept TNT only during assault and sudden death. Unit tests cover own base, neutral land, enemy base, heart area, forbidden materials, liquids, explosions, fire, entities, containers, and boundary heights for every phase.
 
+Base fence gates remain reserved for their kingdom during every active phase. Enemy participants cannot toggle them or physically cross them while open, in either direction, on foot, or as vehicle passengers; the denial does not change the gate state and displays a localized throttled alert. Ruining a base makes its territory neutral and releases its gates.
+
 ## Death and respawn
 
 Death handling is idempotent. It records the cause, updates statistics, applies inventory policy, evaluates last life and elimination, chooses a safe respawn or spectator state, and then evaluates kingdom ruin and match victory. Late death events after match completion are ignored.

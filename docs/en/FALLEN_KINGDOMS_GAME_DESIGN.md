@@ -120,7 +120,7 @@ The final surviving kingdom wins. A time limit may trigger sudden death or a det
 
 ## 9. Building restrictions
 
-Inside their own base, players receive the broadest construction freedom. Neutral land allows tactical structures within anti-grief limits. Enemy territory becomes modifiable only in authorized phases and must prevent lava, water, obsidian, bedrock, portal, height-limit, and unbreakable-containment abuse.
+Inside their own base, players receive the broadest construction freedom. Neutral land allows tactical structures within anti-grief limits. Enemy territory becomes modifiable only in authorized phases and must prevent lava, water, obsidian, bedrock, portal, height-limit, and unbreakable-containment abuse. An intact fence gate is not an exploitable opening: even when left open, enemy kingdoms cannot cross it until the base becomes neutral.
 
 Tropicube V1 does not journal blocks to replay a match in the same process: every match uses an immutable map in a disposable instance, then removes its container and ephemeral volume.
 

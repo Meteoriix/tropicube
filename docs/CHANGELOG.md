@@ -4,6 +4,10 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ## Non publié
 
+### 2026-09-28
+
+- Empêche les adversaires de franchir les portillons ouverts d'une base Fallen Kingdoms jusqu'à sa neutralisation, y compris comme passagers d'un véhicule.
+
 ### 2026-09-27
 
 - Francise « Party » en « Groupe » dans tous les textes joueur français et affiche désormais la lettre G dans l'onglet Social correspondant.

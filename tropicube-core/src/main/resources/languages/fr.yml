@@ -1301,6 +1301,7 @@ fk:
   map-selected: "<green>▶ Clic gauche : voter pour cette carte"
   respawn-countdown: "<tc><yellow>Réapparition dans <white>{seconds} s"
   enemy-base-locked: "<red>La base ennemie reste fermée jusqu'à l'assaut."
+  enemy-gate-locked: "<tc><red>✖ Ce portillon est réservé au royaume qui possède cette base."
   loot-refilled: "<tc><aqua>Jour {day} : les coffres de butin ont été réapprovisionnés."
   loot-deposit-forbidden: "<tc><red>✖ Ces coffres servent uniquement à retirer le butin."
   sb-title: "<aqua><bold>🏰 FALLEN KINGDOMS"

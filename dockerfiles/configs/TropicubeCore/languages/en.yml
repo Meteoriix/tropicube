@@ -1293,6 +1293,7 @@ fk:
   map-selected: "<green>▶ Left click: vote for this map"
   respawn-countdown: "<tc><yellow>Respawning in <white>{seconds}s"
   enemy-base-locked: "<red>The enemy base remains closed until the assault."
+  enemy-gate-locked: "<tc><red>✖ This gate is reserved for the kingdom that owns this base."
   loot-refilled: "<tc><aqua>Day {day}: the loot chests have been restocked."
   loot-deposit-forbidden: "<tc><red>✖ These chests only allow loot to be taken."
   sb-title: "<aqua><bold>🏰 FALLEN KINGDOMS"

@@ -434,7 +434,7 @@ Chaque carte activée déclare ses coffres spéciaux par identifiant et position
 
 Les projectiles, explosions, pistons, fluides, portails, perles de l'End, fruits de chorus, véhicules et téléportations doivent passer par la même décision territoriale. Aucun mécanisme indirect ne doit contourner une frontière. Les spectateurs sont en `GameMode.SPECTATOR`, ne peuvent ni interagir ni influencer les entités, peuvent se téléporter entre joueurs et restent confinés aux bornes de la carte.
 
-Les conteneurs et établis sont utilisables par les participants actifs. Les portillons d'une base restent réservés à son équipe, même pendant l'assaut ; une base ruinée devient neutre. Une tentative d'entrée ennemie avant l'assaut produit une alerte localisée limitée à une occurrence toutes les deux secondes.
+Les conteneurs et établis sont utilisables par les participants actifs. Les portillons d'une base restent réservés à son équipe, même pendant l'assaut : un adversaire ne peut ni les actionner ni les franchir lorsqu'ils sont ouverts, à pied ou comme passager d'un véhicule. Le franchissement est bloqué dans les deux sens sans modifier l'état du portillon. Une base ruinée devient neutre et libère ses portillons. Les refus d'entrée dans une base ou de franchissement d'un portillon produisent une alerte localisée limitée à une occurrence toutes les deux secondes.
 
 ## Mort et réapparition
 

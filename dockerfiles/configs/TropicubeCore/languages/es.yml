@@ -1283,6 +1283,7 @@ fk:
   map-selected: "<green>▶ Clic izquierdo: votar por este mapa"
   respawn-countdown: "<tc><yellow>Reaparición en <white>{seconds} s"
   enemy-base-locked: "<red>La base enemiga permanece cerrada hasta el asalto."
+  enemy-gate-locked: "<tc><red>✖ Esta puerta está reservada al reino propietario de esta base."
   loot-refilled: "<tc><aqua>Día {day}: los cofres de botín se han reabastecido."
   loot-deposit-forbidden: "<tc><red>✖ Estos cofres solo permiten retirar el botín."
   sb-title: "<aqua><bold>🏰 FALLEN KINGDOMS"

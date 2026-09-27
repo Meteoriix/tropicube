@@ -511,7 +511,7 @@ Cette limitation empêche :
 
 ## Dans une base ennemie
 
-Les attaquants ne peuvent normalement pas démolir librement une forteresse à la pioche. Ils doivent utiliser les moyens de siège autorisés, notamment la TNT, ou exploiter les ouvertures laissées par les défenseurs.
+Les attaquants ne peuvent normalement pas démolir librement une forteresse à la pioche. Ils doivent utiliser les moyens de siège autorisés, notamment la TNT, ou exploiter les ouvertures laissées par les défenseurs. Un portillon intact ne constitue pas une telle ouverture : même laissé ouvert, il demeure infranchissable aux royaumes adverses jusqu'à la neutralisation de la base.
 
 Cela donne une véritable utilité :
 

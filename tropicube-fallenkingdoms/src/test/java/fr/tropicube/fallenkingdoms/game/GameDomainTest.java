@@ -153,6 +153,12 @@ class GameDomainTest {
         assertTrue(rules.allowsPlacement(GameState.ASSAULT, ProtectionRules.Territory.ENEMY_BASE, true, false));
         assertTrue(rules.allowsPlacement(GameState.SUDDEN_DEATH, ProtectionRules.Territory.ENEMY_BASE, true, false));
     }
+    @Test void gateAccessIsReservedUntilTheBaseBecomesNeutral() {
+        ProtectionRules rules = new ProtectionRules();
+        assertTrue(rules.allowsGateAccess(KingdomId.BLUE, KingdomId.BLUE));
+        assertFalse(rules.allowsGateAccess(KingdomId.RED, KingdomId.BLUE));
+        assertTrue(rules.allowsGateAccess(KingdomId.RED, null));
+    }
     @Test void heartCannotBeDamagedBeforeAssaultOrByTnt() {
         Heart heart = new Heart(KingdomId.BLUE, 500);
         assertEquals(0, heart.damage(KingdomId.RED, 10, false, 100, 20)); heart.makeVulnerable();

@@ -4,6 +4,10 @@ This document records functional, technical, and operational changes. Entries ar
 
 ## Unreleased
 
+### 2026-09-28
+
+- Prevents opponents from crossing open Fallen Kingdoms base gates until the base becomes neutral, including as vehicle passengers.
+
 ### 2026-09-27
 
 - Replaces “Party” with “Groupe” in all French player-facing text and now displays G on the corresponding Social tab.
