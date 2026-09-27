@@ -1305,7 +1305,7 @@ fk:
   sb-phase: "<gray>Phase: <white>{phase}"
   sb-day: "<gray>Day: <white>{day}/6"
   sb-next-phase: "<gray>Next: <white>{next_phase} <dark_gray>• <white>{time}"
-  sb-team: "<yellow>⚔ Team <dark_gray>• <white>{team}"
+  sb-team: "<white>{team}"
   sb-kit: "<light_purple>✦ Kit <dark_gray>• <white>{kit}"
   sb-blue: "<blue>Blue <gray>— {blue_players} players"
   sb-red: "<red>Red <gray>— {red_players} players"

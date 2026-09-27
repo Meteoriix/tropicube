@@ -4,6 +4,10 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ## Non publié
 
+### 2026-09-27
+
+- Ajoute un cooldown global configurable entre les dégâts au cœur, limite la pose hors des bases à la TNT, charge une proportion configurable des Creepers naturels et réduit les libellés de royaumes à leur couleur dans le scoreboard et le menu d'équipe.
+
 ### 2026-09-26
 
 - Migre l'ancien bouton Guildes encore présent dans les configurations de menu Lobby afin d'éviter un doublon de slot qui désactive le plugin après le passage aux Clans.

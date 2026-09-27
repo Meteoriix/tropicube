@@ -23,6 +23,15 @@ class WorldBalanceRulesTest {
         assertTrue(WorldBalanceRules.keepSpawn(true, true, true, false, 0.5, 0.75));
     }
 
+    @Test void chargedCreepersRequireAnActiveGameAndNaturalSpawn() {
+        assertTrue(WorldBalanceRules.chargeCreeper(true, true, 0.10, 0.09));
+        assertFalse(WorldBalanceRules.chargeCreeper(true, true, 0.10, 0.10));
+        assertFalse(WorldBalanceRules.chargeCreeper(false, true, 1.0, 0.0));
+        assertFalse(WorldBalanceRules.chargeCreeper(true, false, 1.0, 0.0));
+        assertFalse(WorldBalanceRules.chargeCreeper(true, true, 0.0, 0.0));
+        assertTrue(WorldBalanceRules.chargeCreeper(true, true, 1.0, 0.999));
+    }
+
     @Test void flintAndGunpowderRulesPreserveEnchantingProgression() {
         assertEquals(0.25, WorldBalanceRules.flintChance(0.25, 0), 0.0001);
         assertEquals(0.3571, WorldBalanceRules.flintChance(0.25, 1), 0.0001);

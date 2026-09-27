@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -48,5 +49,17 @@ class WaitingRoomContractTest {
         assertTrue(ProtectionListener.protectsWaitingRoom(GameState.ENDED));
         assertFalse(ProtectionListener.protectsWaitingRoom(GameState.PREPARATION));
         assertFalse(ProtectionListener.protectsWaitingRoom(GameState.PVP));
+    }
+
+    @Test
+    void kingdomLabelsStayShortAcrossEveryLanguage() {
+        Map<String, String> yellowNames = Map.of(
+                "fr", "Jaune", "en", "Yellow", "de", "Gelb", "es", "Amarillo");
+        yellowNames.forEach((language, expected) -> {
+            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new File(
+                    "../tropicube-core/src/main/resources/languages/" + language + ".yml"));
+            assertEquals(expected, yaml.getString("fk.team-yellow"));
+            assertEquals("<white>{team}", yaml.getString("fk.sb-team"));
+        });
     }
 }

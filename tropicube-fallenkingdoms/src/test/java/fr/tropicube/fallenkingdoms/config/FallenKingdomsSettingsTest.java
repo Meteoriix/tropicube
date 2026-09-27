@@ -23,6 +23,8 @@ class FallenKingdomsSettingsTest {
             assertEquals(300, settings.worldCycle().dayDurationSeconds());
             assertEquals(300, settings.worldCycle().nightDurationSeconds());
             assertEquals(0.50, settings.spawns().naturalHostileNightRetention());
+            assertEquals(0.10, settings.spawns().chargedCreeperChance());
+            assertEquals(20, settings.heartHitCooldownTicks());
             assertEquals(0.25, settings.drops().flintBaseChance());
             assertEquals(2.0, settings.drops().creeperGunpowderMultiplier());
             assertEquals(32, settings.enemyBaseBarrier().viewDistanceBlocks());
@@ -41,8 +43,25 @@ class FallenKingdomsSettingsTest {
             config.set("spawns.natural-hostile-night-retention",1.1);
             assertThrows(IllegalArgumentException.class,()->FallenKingdomsSettings.load(config));
             config.set("spawns.natural-hostile-night-retention",0.5);
+            config.set("spawns.charged-creeper-chance",1.1);
+            assertThrows(IllegalArgumentException.class,()->FallenKingdomsSettings.load(config));
+            config.set("spawns.charged-creeper-chance",0.1);
+            config.set("hearts.hit-cooldown-ticks",-1);
+            assertThrows(IllegalArgumentException.class,()->FallenKingdomsSettings.load(config));
+            config.set("hearts.hit-cooldown-ticks",20);
             config.set("protections.enemy-base-barrier.render-interval-ticks",0);
             assertThrows(IllegalArgumentException.class,()->FallenKingdomsSettings.load(config));
+        }
+    }
+
+    @Test void missingNewBalanceKeysUseTheApprovedDefaults() throws Exception {
+        try(var input=getClass().getResourceAsStream("/config.yml")){
+            var config=YamlConfiguration.loadConfiguration(new InputStreamReader(input,StandardCharsets.UTF_8));
+            config.set("spawns.charged-creeper-chance",null);
+            config.set("hearts.hit-cooldown-ticks",null);
+            var settings=FallenKingdomsSettings.load(config);
+            assertEquals(0.10,settings.spawns().chargedCreeperChance());
+            assertEquals(20,settings.heartHitCooldownTicks());
         }
     }
 

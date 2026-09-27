@@ -136,11 +136,18 @@ class GameDomainTest {
         assertEquals(6, GameDay.at(3000));
         assertEquals(6, GameDay.at(3600));
     }
-    @Test void placementRulesAllowConstructionAndReserveEnemyBasesForAssaultTnt() {
+    @Test void placementRulesReserveCommonGroundAndEnemyBasesForTnt() {
         ProtectionRules rules = new ProtectionRules();
-        assertTrue(rules.allowsPlacement(GameState.PREPARATION, ProtectionRules.Territory.COMMON, false, false));
-        assertTrue(rules.allowsPlacement(GameState.PVP, ProtectionRules.Territory.OWN_BASE, false, false));
-        assertFalse(rules.allowsPlacement(GameState.ASSAULT, ProtectionRules.Territory.COMMON, false, true));
+        for (GameState state : List.of(GameState.PREPARATION, GameState.PVP,
+                GameState.ASSAULT, GameState.SUDDEN_DEATH)) {
+            assertTrue(rules.allowsPlacement(state, ProtectionRules.Territory.OWN_BASE, false, false));
+            assertFalse(rules.allowsPlacement(state, ProtectionRules.Territory.OWN_BASE, false, true));
+            assertFalse(rules.allowsPlacement(state, ProtectionRules.Territory.COMMON, false, false));
+            assertTrue(rules.allowsPlacement(state, ProtectionRules.Territory.COMMON, true, false));
+            assertFalse(rules.allowsPlacement(state, ProtectionRules.Territory.COMMON, true, true));
+            assertFalse(rules.allowsPlacement(state, ProtectionRules.Territory.OUTSIDE, true, false));
+        }
+        assertFalse(rules.allowsPlacement(GameState.PREPARATION, ProtectionRules.Territory.ENEMY_BASE, true, false));
         assertFalse(rules.allowsPlacement(GameState.PVP, ProtectionRules.Territory.ENEMY_BASE, true, false));
         assertFalse(rules.allowsPlacement(GameState.ASSAULT, ProtectionRules.Territory.ENEMY_BASE, false, false));
         assertTrue(rules.allowsPlacement(GameState.ASSAULT, ProtectionRules.Territory.ENEMY_BASE, true, false));
@@ -148,9 +155,22 @@ class GameDomainTest {
     }
     @Test void heartCannotBeDamagedBeforeAssaultOrByTnt() {
         Heart heart = new Heart(KingdomId.BLUE, 500);
-        assertEquals(0, heart.damage(KingdomId.RED, 10, false)); heart.makeVulnerable();
-        assertEquals(0, heart.damage(KingdomId.BLUE, 10, false)); assertEquals(0, heart.damage(KingdomId.RED, 10, true));
-        assertEquals(500, heart.damage(KingdomId.RED, 600, false)); assertEquals(HeartState.DESTROYED, heart.state());
+        assertEquals(0, heart.damage(KingdomId.RED, 10, false, 100, 20)); heart.makeVulnerable();
+        assertEquals(0, heart.damage(KingdomId.BLUE, 10, false, 100, 20));
+        assertEquals(0, heart.damage(KingdomId.RED, 10, true, 100, 20));
+        assertEquals(500, heart.damage(KingdomId.RED, 600, false, 100, 20));
+        assertEquals(HeartState.DESTROYED, heart.state());
+    }
+    @Test void heartCooldownIsGlobalAndAllowsTheExactBoundary() {
+        Heart heart = new Heart(KingdomId.BLUE, 500);
+        heart.makeVulnerable();
+        assertEquals(10, heart.damage(KingdomId.RED, 10, false, 100, 20));
+        assertTrue(heart.damageCooldownActive(119));
+        assertEquals(0, heart.damage(KingdomId.GREEN, 10, false, 119, 20));
+        assertFalse(heart.damageCooldownActive(120));
+        assertEquals(10, heart.damage(KingdomId.GREEN, 10, false, 120, 20));
+        assertThrows(IllegalArgumentException.class,
+                () -> heart.damage(KingdomId.RED, 10, false, 140, -1));
     }
     @Test void winnerCalculationSupportsTiesAndAdministrativeAbortSemantics() {
         VictoryRules rules = new VictoryRules();

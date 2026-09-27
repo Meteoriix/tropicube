@@ -303,6 +303,8 @@ public final class GameSession {
         PlayerSession attackingPlayer = players.get(attacker.getUniqueId());
         Heart heart = hearts.get(crystalOwners.get(crystalId));
         if (attackingPlayer == null || heart == null || !protections.allowsHeartDamage(state.state())) return;
+        long currentTick = Bukkit.getCurrentTick();
+        if (heart.damageCooldownActive(currentTick)) return;
         HeartState before = heart.state();
         double requestedDamage=event.getFinalDamage();
         if(legacyCombat()&&event.getDamager() instanceof Player)requestedDamage=LegacyCombatRules.attackDamage(
@@ -310,7 +312,8 @@ public final class GameSession {
         KingdomHeartDamageEvent damage = new KingdomHeartDamageEvent(sessionId, heart.owner(), attacker, requestedDamage);
         Bukkit.getPluginManager().callEvent(damage);
         if (damage.isCancelled()) return;
-        double applied = heart.damage(attackingPlayer.kingdom(), damage.damage(), false);
+        double applied = heart.damage(attackingPlayer.kingdom(), damage.damage(), false,
+                currentTick, settings.heartHitCooldownTicks());
         if (applied > 0) {
             hud.showEnemyHeart(attacker, heart);
             alertHeartAttack(heart);

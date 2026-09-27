@@ -16,11 +16,13 @@ world-cycle:
   night-duration-seconds: 300
 spawns:
   natural-hostile-night-retention: 0.50
+  charged-creeper-chance: 0.10
 drops:
   flint-base-chance: 0.25
   creeper-gunpowder-multiplier: 2.0
 hearts:
   max-health: 500.0
+  hit-cooldown-ticks: 20
   tnt-direct-damage: false
 heart-alert:
   sound: minecraft:entity.blaze.hurt

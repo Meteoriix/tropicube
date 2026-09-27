@@ -9,6 +9,11 @@ public final class WorldBalanceRules {
         return !active || !night || !natural || !hostile || sample < retention;
     }
 
+    /** Returns whether a retained Creeper spawn should be powered for the active match. */
+    public static boolean chargeCreeper(boolean active, boolean natural, double chance, double sample) {
+        return active && natural && sample < chance;
+    }
+
     public static double flintChance(double baseChance, int fortuneLevel) {
         double vanillaChance = switch (Math.max(0, fortuneLevel)) {
             case 0 -> 0.10;

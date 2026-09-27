@@ -37,10 +37,18 @@ public final class WorldBalanceListener implements Listener {
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
     public void creatureSpawn(CreatureSpawnEvent event) {
+        boolean natural = event.getSpawnReason() == CreatureSpawnEvent.SpawnReason.NATURAL;
         boolean keep = WorldBalanceRules.keepSpawn(session.state().active(), session.isNight(),
-                event.getSpawnReason() == CreatureSpawnEvent.SpawnReason.NATURAL,
+                natural,
                 event.getEntity() instanceof Monster, spawns.naturalHostileNightRetention(), random.nextDouble());
-        if (!keep) event.setCancelled(true);
+        if (!keep) {
+            event.setCancelled(true);
+            return;
+        }
+        if (event.getEntity() instanceof Creeper creeper && WorldBalanceRules.chargeCreeper(
+                session.state().active(), natural, spawns.chargedCreeperChance(), random.nextDouble())) {
+            creeper.setPowered(true);
+        }
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
