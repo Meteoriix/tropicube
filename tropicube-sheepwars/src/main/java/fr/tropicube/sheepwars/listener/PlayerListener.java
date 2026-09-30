@@ -3,6 +3,7 @@ package fr.tropicube.sheepwars.listener;
 import fr.tropicube.sheepwars.TropicubeSheepwars;
 import fr.tropicube.sheepwars.game.GameState;
 import fr.tropicube.sheepwars.game.LegacyCombatRules;
+import fr.tropicube.sheepwars.game.CombatShieldRules;
 import fr.tropicube.sheepwars.player.GamePlayer;
 import fr.tropicube.sheepwars.player.PlayerKit;
 import fr.tropicube.sheepwars.sheep.SheepType;
@@ -16,6 +17,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.IronGolem;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -46,6 +48,7 @@ public class PlayerListener implements Listener {
 
     private final TropicubeSheepwars plugin;
     private final Map<UUID, Integer> nextMedicHealTick = new HashMap<>();
+    private final Map<UUID, Integer> nextCombatFeedbackTick = new HashMap<>();
 
     public PlayerListener(TropicubeSheepwars plugin) {
         this.plugin = plugin;
@@ -58,7 +61,9 @@ public class PlayerListener implements Listener {
         plugin.getCorePlugin().getNetworkProgressionService().suppressDisplay(player);
 
         plugin.getPlayerDataManager().loadPlayer(player)
-                .thenCompose(ignored -> plugin.getProgressionService().loadMasteries(player.getUniqueId())).thenRun(() ->
+                .thenCompose(ignored -> java.util.concurrent.CompletableFuture.allOf(
+                        plugin.getPlayerDataManager().loadLayout(player.getUniqueId()),
+                        plugin.getProgressionService().loadMasteries(player.getUniqueId()))).thenRun(() ->
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (!player.isOnline()) return;
                 if (!plugin.getGameManager().getGameMaps().isEmpty() && plugin.getGameManager().canJoin()) {
@@ -79,8 +84,11 @@ public class PlayerListener implements Listener {
     public void onRegenerate(EntityRegainHealthEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
         if (plugin.getGameManager().getPlayer(player) == null) return;
-        if (event.getRegainReason() != EntityRegainHealthEvent.RegainReason.SATIATED) return;
-        event.setAmount(event.getAmount() / 2);
+        if (event.getRegainReason() == EntityRegainHealthEvent.RegainReason.SATIATED) {
+            event.setAmount(event.getAmount() / 2);
+        } else if (event.getAmount() > 0 && plugin.getGameManager().getState() == GameState.PLAYING) {
+            combatFeedback(player, "sw.combat-healed");
+        }
     }
 
     @EventHandler
@@ -92,6 +100,7 @@ public class PlayerListener implements Listener {
         }
         plugin.getScoreboardManager().clear(player);
         plugin.getPlayerDataManager().unloadPlayer(player.getUniqueId());
+        nextCombatFeedbackTick.remove(player.getUniqueId());
         plugin.getCorePlugin().getNetworkProgressionService().releaseDisplay(player.getUniqueId());
         event.quitMessage(null);
     }
@@ -111,6 +120,12 @@ public class PlayerListener implements Listener {
 
         ItemStack item = event.getItem();
         if (item == null || item.getType() == Material.AIR) return;
+
+        if (plugin.getHotbarLayoutMenu().isSelectorItem(item)) {
+            event.setCancelled(true);
+            plugin.getHotbarLayoutMenu().open(player);
+            return;
+        }
 
         // Class selector item
         if (plugin.getClassKitMenu().isSelectorItem(item)) {
@@ -213,6 +228,9 @@ public class PlayerListener implements Listener {
             event.setCancelled(true);
             return;
         }
+        // SheepManager already applied the configured ability damage with a player source.
+        // Reprocessing that event as a sword hit would replace its damage with 5/6 HP.
+        if (plugin.getSheepManager().isApplyingSheepDamage()) return;
 
         Player shooter;
         boolean isArrow;
@@ -326,7 +344,7 @@ public class PlayerListener implements Listener {
         plugin.getGameManager().onPlayerDeath(player, killer);
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
 
@@ -352,6 +370,16 @@ public class PlayerListener implements Listener {
             return;
         }
 
+        Player attacker = hostileAttacker(event);
+        boolean hostile = attacker != null && plugin.getGameManager().getPlayer(attacker) != null
+                && plugin.getGameManager().getPlayer(attacker).getTeam() != gp.getTeam();
+        boolean shielded = plugin.getGameManager().isShielded(player.getUniqueId());
+        if (shielded && hostile) {
+            event.setDamage(CombatShieldRules.reduce(event.getDamage(),
+                    plugin.getGameplayBalance().decimal("sheep.shield.reduction"), true, true));
+            combatFeedback(player, "sw.combat-shielded");
+        }
+
         // Everyone takes half fall damage; the tank specialist takes 35% of vanilla.
         if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
             if (gp.getKit() == PlayerKit.TANK_FALL) {
@@ -370,7 +398,29 @@ public class PlayerListener implements Listener {
             Player killer = event.getDamageSource().getCausingEntity() instanceof Player causingPlayer
                     ? causingPlayer : player.getKiller();
             plugin.getGameManager().onPlayerDeath(player, killer);
+        } else if (hostile && event.getFinalDamage() > 0) {
+            combatFeedback(attacker, "sw.combat-hit");
         }
+    }
+
+    private Player hostileAttacker(EntityDamageEvent event) {
+        if (!(event instanceof EntityDamageByEntityEvent entityEvent)) return null;
+        if (entityEvent.getDamager() instanceof Player player) return player;
+        if (entityEvent.getDamager() instanceof Projectile projectile
+                && projectile.getShooter() instanceof Player player) return player;
+        if (entityEvent.getDamager() instanceof IronGolem golem) {
+            var data = plugin.getSheepManager().getGolem(golem.getUniqueId());
+            if (data != null) return Bukkit.getPlayer(data.throwerUUID());
+        }
+        return null;
+    }
+
+    private void combatFeedback(Player player, String key) {
+        int tick = Bukkit.getCurrentTick();
+        if (tick < nextCombatFeedbackTick.getOrDefault(player.getUniqueId(), 0)) return;
+        nextCombatFeedbackTick.put(player.getUniqueId(), tick + 10);
+        player.sendActionBar(LangHelper.component(player, key));
+        player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_PLING, 0.25F, 1.5F);
     }
 
     @EventHandler

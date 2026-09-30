@@ -22,21 +22,23 @@ default-settings:
   map-vote-enabled: true
   # Relative spawn weights of special sheep
   sheep-probabilities:
-    boarding: 8
-    tnt: 10
+    boarding: 7
+    tnt: 9
     distort: 3
     darkness: 6
     searching: 7
-    fire: 8
+    fire: 7
     poison: 6
     swap: 7
     meteor: 4
-    healing: 10
-    lightning: 8
+    healing: 9
+    lightning: 7
     gravity: 5
     mecha: 3
-    strength: 9
+    strength: 8
     fragmentation: 6
+    shield: 3
+    reveal: 3
 
 custom-game-default-settings:
   # A custom game waits by default for its host to manually launch
@@ -178,6 +180,13 @@ gameplay-balance:
       fragment-radius: 3.5
       fragment-damage: 4
       total-damage-cap: 11
+    shield:
+      radius: 5
+      duration-seconds: 5
+      reduction: 0.25
+    reveal:
+      radius: 7
+      duration-seconds: 5
 
 
 force-settings:

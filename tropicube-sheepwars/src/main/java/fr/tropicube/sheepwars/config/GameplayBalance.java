@@ -23,6 +23,8 @@ public final class GameplayBalance {
 
         List<String> invalid = new ArrayList<>();
         validateNumbers(section, ROOT, invalid);
+        double reduction = section.getDouble("sheep.shield.reduction", -1);
+        if (reduction < 0 || reduction >= 1) invalid.add(ROOT + ".sheep.shield.reduction (attendu : 0 <= valeur < 1)");
         if (!invalid.isEmpty()) {
             throw new IllegalArgumentException("Valeurs d'équilibrage invalides : " + String.join(", ", invalid));
         }

@@ -66,7 +66,12 @@ public class HealingSheep extends AbstractSheep {
         GamePlayer gp = plugin.getGameManager().getPlayer(target);
         if (gp == null || gp.getTeam() != team || !gp.isAlive()) return;
         double maxHealth = Objects.requireNonNull(target.getAttribute(Attribute.MAX_HEALTH)).getValue();
-        target.setHealth(Math.min(target.getHealth()
+        double previous = target.getHealth();
+        target.setHealth(Math.min(previous
                 + plugin.getGameplayBalance().decimal("sheep.healing.pulse-heal"), maxHealth));
+        if (target.getHealth() > previous) {
+            target.sendActionBar(fr.tropicube.sheepwars.util.LangHelper.component(target, "sw.combat-healed"));
+            target.playSound(target.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.25F, 1.6F);
+        }
     }
 }

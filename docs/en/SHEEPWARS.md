@@ -4,7 +4,7 @@
 
 SheepWars is a team PvP minigame played on opposing islands. Players fight with conventional weapons and throwable sheep that trigger special abilities. Tropicube uses a single-elimination round between red and blue: a team wins when the other team has no living participant. When time expires, the team with more survivors wins; equal survivor counts produce a draw.
 
-The implementation contains fifteen sheep types, three classes, nine kits, map voting, host-controlled custom games, Docker orchestration, four interface languages, reconnect support, replay matchmaking, and late-join spectators.
+The implementation contains seventeen sheep types, three classes, nine kits, map voting, host-controlled custom games, Docker orchestration, four interface languages, reconnect support, replay matchmaking, and late-join spectators.
 
 ## Game loop
 
@@ -55,9 +55,15 @@ A host may disable classes or kits. Random-kit mode ignores personal selection a
 | Gravity | Pulls enemies inward, then launches them upward |
 | Mecha | Deploys a durable golem unit against the opposing team |
 | Strength | Temporarily increases nearby allied damage |
-| Fragmentation | Releases five secondary explosive sheep |
+| Fragmentation | Releases four secondary explosive sheep |
+| Shield | Reduces direct enemy damage to allies within five blocks of impact by 25% for five seconds |
+| Reveal | Outlines living enemies within seven blocks of impact to the thrower's team for five seconds |
 
 `default-settings.sheep-probabilities` controls relative weights. Every delivery performs a weighted draw over the active distribution. After two identical sheep in a row for one player, that type is excluded from the next draw and the remaining weights are renormalized for that delivery only. Forced settings and host menus can disable individual types.
+
+Shield applications refresh their duration without stacking. They affect direct hostile hits from melee, arrows, and sheep, but never falls, lingering damage, or the void. Reveal uses the existing per-viewer glow system and is removed on expiry, death, disconnect, and match end. Both sheep work in Quick Play, Ranked, and custom games.
+
+Direct sheep damage attributed to its caster keeps its configured value instead of being processed as a sword hit before any Shield reduction.
 
 Every launched sheep records its thrower's UUID. A player who destroys another player's destructible sheep recovers one sheep of the same type while below the stock limit. The original thrower never recovers their own sheep, including when an explosion attributed to that thrower kills the entity.
 
@@ -112,6 +118,8 @@ The private-game host manages access through a zero-cost anvil accepting a valid
 ## Interface and languages
 
 All game actions use hotbar items and inventory menus. Waiting slots 0, 1, and 2 open team, class/kit, and map vote; hosts keep settings in slot 4 and private whitelist management in slot 6. The shared Tropicube player center occupies slot 7 and the leave bed slot 8. The network XP display is hidden on backend entry and released on departure. At match start, every open inventory is closed and every waiting item is removed before combat equipment is granted. Under the tropical `🐑 SHEEPWARS` title, short separators and one blank line after the map keep every sidebar state airy, whether the player has selected a team or is spectating. The spacer has a unique entry, a spacing component, and a blank number format so the client retains its height without displaying its technical score. While waiting, it shows current and maximum players, the required minimum, the current map-vote leader and vote count, team, class, and selected kit. During play, it shows time, map, survivor counts, personal team or spectator mode, class, selected kit, eliminations, and sheep thrown. The kit refreshes immediately after selection and after a language change. The tab list uses two-line `🐑 SHEEPWARS` and `🌴 TROPICUBE` branding and adapts its footer to waiting, starting, playing, and ending states.
+
+Waiting slot 3 opens the combat hotbar editor. Sword, bow, arrow, and the next sheep receive four distinct player-chosen slots, saved across SheepWars instances; defaults are 0, 2, 1, and 3 respectively. Moving one role onto an occupied slot swaps the roles. Further sheep use the preferred slot only while it is empty, preserving manual changes made during combat. Short actionbar and sound cues mark successful hits, healing, shields, revealed enemies, and eliminations; rapid hit cues are limited. Carried sheep items update immediately after `/lang`.
 
 Player-facing messages come from TropicubeCore and exist in French, English, German, and Spanish.
 

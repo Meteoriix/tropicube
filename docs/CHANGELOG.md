@@ -4,6 +4,11 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ## Non publié
 
+### 2026-09-30
+
+- Ajoute les moutons Bouclier et Repérage dans tous les modes SheepWars, des retours de combat discrets et une barre de combat personnalisable conservée entre instances.
+- Conserve les dégâts directs configurés des moutons lorsqu'ils sont attribués au lanceur, sans les remplacer par les dégâts de son épée.
+
 ### 2026-09-28
 
 - Empêche les adversaires de franchir les portillons ouverts d'une base Fallen Kingdoms jusqu'à sa neutralisation, y compris comme passagers d'un véhicule.

@@ -265,6 +265,7 @@ L'économie conserve deux décimales et plafonne tout solde à 100 milliards de 
 - `tropicube_sheepwars_ratings` : cote unique 4v4/8v8, incertitude, placements et saison ;
 - `tropicube_sheepwars_kit_mastery` : XP par kit et branche exclusive ;
 - `tropicube_sheepwars_abandons` et `tropicube_sheepwars_preferences` : sanctions graduées et visibilité des détails ;
+- `tropicube_sheepwars_hotbar_preferences` : quatre emplacements de combat propres à SheepWars, migrés par `V014`, chargés et sauvegardés hors du thread Paper ;
 - `tropicube_sheepwars_season_ratings`, `tropicube_profile_titles`, `tropicube_profile_badges` et `tropicube_season_reward_grants` : archives et récompenses saisonnières idempotentes ;
 - `tropicube_notifications`, `tropicube_contextual_hints` et `tropicube_privacy_requests` : centre joueur, aide persistante et workflow de confidentialité ;
 - `tropicube_friendships` : paire canonique de joueurs, demandeur, état `PENDING`/`ACCEPTED` et dates ; index par membre, état et ancienneté.

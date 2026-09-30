@@ -97,6 +97,8 @@ Gameplay values are validated and clamped at their boundary. A map supports at m
 
 Host player limits are clamped from 2 to 16. Maximum capacity cannot be reduced below the connected participant count and is immediately republished to Velocity. The host menu exposes every `default-settings` leaf, including sheep weights; `gameplay-balance` remains startup-only because its services are immutable for an instance lifetime.
 
+The bundled sheep weights total 100, including Shield and Reveal at 3 each. Existing configurations retain their previous weights when the two new keys are inserted, and the effective distribution is normalized. `gameplay-balance.sheep.shield` defaults to `radius: 5`, `duration-seconds: 5`, and `reduction: 0.25`; reduction must be between zero inclusive and one exclusive. `gameplay-balance.sheep.reveal` defaults to `radius: 7` and `duration-seconds: 5`. Both radii and durations must be positive.
+
 ## Docker Compose
 
 Compose defines Velocity, Redis, MySQL, the Docker socket proxy, and any static support services. Dynamic Paper instances are created from Velocity templates. Do not publish their ports directly. Keep forwarding and database secrets environment-backed and identical across the components that consume them.

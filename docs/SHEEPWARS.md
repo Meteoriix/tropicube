@@ -10,7 +10,7 @@ Le mode mêle visée, gestion du recul et du vide, combat classique à l'épée 
 
 Le concept SheepWars a été popularisé dans la communauté Minecraft francophone par le serveur Epicube au milieu des années 2010. Un article d'époque consacré à Epicube rapporte que le nom est né d'un jeu de mots autour d'un prototype appelé « ShipWars », devenu « SheepWars ». Des cartes communautaires de 2015 décrivaient déjà le principe comme un affrontement PvP visant à éliminer les joueurs de l'île adverse.
 
-La présente implémentation est une adaptation propre à Tropicube. Elle conserve le principe des moutons-projectiles et des deux îles, puis l'étend avec quinze types de moutons, trois classes, neuf kits spécialisés, des réglages de partie personnalisée, un vote de carte, une orchestration Docker et une interface traduite.
+La présente implémentation est une adaptation propre à Tropicube. Elle conserve le principe des moutons-projectiles et des deux îles, puis l'étend avec dix-sept types de moutons, trois classes, neuf kits spécialisés, des réglages de partie personnalisée, un vote de carte, une orchestration Docker et une interface traduite.
 
 Sources historiques : [présentation d'Epicube et origine du nom](https://www.minecraft-france.fr/epicube/), [carte communautaire SheepWars de 2015](https://www.minecraft-france.fr/map-sheepwars-vanilla-1-8-3/).
 
@@ -77,22 +77,29 @@ En Quick Play, chaque kit reçoit sa propre expérience. `/sheepwars mastery` pr
 | Mécha | Déploie pendant 20 secondes un golem de 50 PV qui attaque l'équipe ennemie |
 | Force | Augmente de 20 % les dégâts des alliés présents dans l'aura pendant 7 secondes |
 | Fragmentation | Libère quatre charges et plafonne les dégâts cumulés à 11 PV par cible |
+| Bouclier | Réduit de 25 % les dégâts directs ennemis des alliés à 5 blocs de l'impact pendant 5 secondes ; plusieurs applications renouvellent la durée sans cumuler la réduction |
+| Repérage | Révèle pendant 5 secondes les adversaires vivants à 7 blocs de l'impact, avec un contour visible uniquement par l'équipe du lanceur |
 
 Chaque type possède une probabilité configurable dans `default-settings.sheep-probabilities`. La distribution standard utilise les pourcentages suivants :
 
 | Mouton | Pourcentage | Mouton | Pourcentage | Mouton | Pourcentage |
 |---|---:|---|---:|---|---:|
-| TNT | 10 % | Soin | 10 % | Force | 9 % |
-| Abordage | 8 % | Feu | 8 % | Foudre | 8 % |
+| TNT | 9 % | Soin | 9 % | Force | 8 % |
+| Abordage | 7 % | Feu | 7 % | Foudre | 7 % |
 | Tête chercheuse | 7 % | Échange | 7 % | Ténébreux | 6 % |
 | Poison | 6 % | Fragmentation | 6 % | Gravité | 5 % |
 | Météore | 4 % | Distortion | 3 % | Mécha | 3 % |
+| Bouclier | 3 % | Repérage | 3 % | | |
 
 Chaque remise effectue un tirage pondéré selon les probabilités configurées. L'historique est suivi séparément pour chaque joueur : après deux moutons identiques consécutifs, ce type est exclu du tirage suivant et les autres poids sont renormalisés pour cette seule remise. Dès qu'un autre type est reçu, la distribution complète s'applique de nouveau. Si la configuration ne laisse qu'un seul type doté d'un poids positif, il reste nécessairement le seul résultat possible.
 
 Les types désactivés ont toujours une probabilité effective de 0 % et les autres poids sont automatiquement renormalisés. Le menu affiche à la fois le poids brut et le pourcentage effectif. Il empêche de mettre à zéro le dernier poids actif et de désactiver le dernier type. Si une configuration externe fournit malgré tout uniquement des poids nuls, le premier type actif devient explicitement le secours à 100 %. Si elle désactive tous les types, TNT est réactivé au chargement avec un avertissement.
 
 Les explosions de moutons utilisent un calcul linéaire propre à SheepWars pour les dégâts joueurs. L'explosion Minecraft reste responsable des effets visuels et, selon le type, de la destruction des blocs ; ses dégâts natifs sur les joueurs sont annulés afin d'éviter leur cumul avec les dégâts configurés et de préserver l'absence de tir allié.
+
+Un dégât direct de mouton attribué à son lanceur conserve sa valeur configurée : il ne repasse pas par le calcul des coups d'épée avant l'éventuelle réduction du Bouclier.
+
+Le Bouclier protège seulement des coups, flèches et dégâts directs de moutons ennemis : chutes, effets persistants et élimination par le vide restent inchangés. Le Repérage réutilise les contours visibles par joueur, sans révéler un adversaire à l'autre équipe. Ces effets expirent et sont nettoyés à la mort, à la déconnexion et à la fin de la partie. Les deux types sont distribués et désactivables comme les autres moutons, dans tous les modes.
 
 Chaque mouton lancé mémorise l'UUID de son lanceur. Lorsqu'un autre joueur détruit un mouton destructible, il récupère un exemplaire du même type si son stock n'a pas atteint la limite. Le lanceur ne récupère jamais son propre mouton, notamment quand l'explosion qui lui est attribuée provoque elle-même la mort de l'entité.
 
@@ -152,6 +159,10 @@ Le lobby permet d'arrêter le serveur tant que la manche n'a pas commencé. Apr�
 ## Interface, langues et commandes
 
 Les actions de partie passent par les objets de hotbar et les inventaires. En attente, les slots 0, 1 et 2 ouvrent respectivement équipe, classe/kit et vote de carte ; l'hôte conserve les réglages au slot 4 et la whitelist privée au slot 6. Le centre Tropicube commun au lobby est placé au slot 7 et le lit de sortie au slot 8. Le niveau d'XP réseau est masqué dès l'arrivée sur le backend puis libéré au départ. Au lancement, tous les inventaires ouverts sont fermés et toute la barre d'attente est supprimée avant de remettre l'équipement de combat. La commande `/sheepwars` est limitée au profil compétitif, au choix réversible de branche et à la visibilité `public|team|private` des détails de résumé.
+
+Le slot 3 de la barre d'attente ouvre le réglage de la barre de combat. Le joueur attribue des emplacements distincts à l'épée, l'arc, la flèche et au prochain mouton ; déplacer un rôle sur l'emplacement d'un autre échange leurs places. Le choix suit le joueur entre instances grâce à MySQL. Par défaut, épée, flèche, arc et mouton occupent respectivement les slots 0, 1, 2 et 3. Une remise de mouton remplit son slot préféré seulement s'il est libre, sinon une autre place disponible, sans déplacer les objets déjà rangés pendant la manche.
+
+Les coups réellement infligés, soins, protections utilisées et éliminations donnent un son discret et un message d'actionbar bref. Les effets Bouclier et Repérage sont annoncés à leurs bénéficiaires. Les messages sont limités en combat rapide ; aucun coup annulé n'est annoncé comme réussi. Les objets moutons portés sont retraduits immédiatement après `/lang`.
 
 Le scoreboard affiche sous le titre tropical `🐑 SHEEPWARS` des sections aérées par de courts séparateurs et une ligne vide après la carte dans chaque état, que le joueur ait choisi une équipe ou soit spectateur. Cette ligne possède une entrée unique, un composant d'espacement et un format numérique vide afin que le client conserve sa hauteur sans afficher son score technique. Pendant l'attente, il indique l'effectif actuel et maximal, le minimum requis, le résultat courant du vote de carte avec son nombre de voix, l'équipe, la classe et le kit du joueur. En partie, il présente le temps restant, la carte, les survivants par équipe, l'équipe ou le statut spectateur, la classe, le kit, les éliminations et les moutons lancés. Le kit se rafraîchit immédiatement après sa sélection et après un changement de langue. La tablist reprend les identités `🐑 SHEEPWARS` et `🌴 TROPICUBE` sur deux lignes, puis adapte son pied à l'attente, au lancement, au jeu ou à la fin de partie. Les textes proviennent de TropicubeCore et sont disponibles en français, anglais, espagnol et allemand.
 

@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class GameCatalogTest {
 
@@ -54,11 +55,12 @@ class GameCatalogTest {
         assertTrue(catalogKeys.stream().allMatch(key -> weights.getInt(key) > 0));
 
         Map<String, Integer> expectedWeights = Map.ofEntries(
-                Map.entry("boarding", 8), Map.entry("tnt", 10), Map.entry("distort", 3),
-                Map.entry("darkness", 6), Map.entry("searching", 7), Map.entry("fire", 8),
+                Map.entry("boarding", 7), Map.entry("tnt", 9), Map.entry("distort", 3),
+                Map.entry("darkness", 6), Map.entry("searching", 7), Map.entry("fire", 7),
                 Map.entry("poison", 6), Map.entry("swap", 7), Map.entry("meteor", 4),
-                Map.entry("healing", 10), Map.entry("lightning", 8), Map.entry("gravity", 5),
-                Map.entry("mecha", 3), Map.entry("strength", 9), Map.entry("fragmentation", 6));
+                Map.entry("healing", 9), Map.entry("lightning", 7), Map.entry("gravity", 5),
+                Map.entry("mecha", 3), Map.entry("strength", 8), Map.entry("fragmentation", 6),
+                Map.entry("shield", 3), Map.entry("reveal", 3));
         expectedWeights.forEach((key, expected) -> assertEquals(expected, weights.getInt(key), key));
     }
 
@@ -90,6 +92,16 @@ class GameCatalogTest {
         assertEquals(1.2, balance.decimal("kits.dps-sheep-damage-multiplier"), 0.0001);
         assertEquals(30, balance.ticks("global.countdown-seconds"));
         assertEquals(11, balance.integer("sheep.fragmentation.total-damage-cap"));
+        assertEquals(0.25, balance.decimal("sheep.shield.reduction"), 0.0001);
+    }
+
+    @Test
+    void shieldReductionCannotNegateOrIncreaseIncomingDamage() {
+        YamlConfiguration configuration = loadDefaultConfiguration();
+        configuration.set("gameplay-balance.sheep.shield.reduction", 1.0);
+        assertThrows(IllegalArgumentException.class, () -> GameplayBalance.load(configuration));
+        configuration.set("gameplay-balance.sheep.shield.reduction", 0.0);
+        assertEquals(0.0, GameplayBalance.load(configuration).decimal("sheep.shield.reduction"));
     }
 
     @Test

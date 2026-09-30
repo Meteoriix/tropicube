@@ -135,6 +135,8 @@ The economy keeps two decimal places and caps every balance at 100 billion Tropi
 
 MySQL stores durable profiles, friendships, cosmetic grades, access levels and their audit, balances, moderation history, and SheepWars preferences. Individual permission rows no longer exist. Redis accelerates reads and coordinates ephemeral network state.
 
+Migration `V014` adds `tropicube_sheepwars_hotbar_preferences`, keyed by player UUID. SheepWars loads and saves its four combat slots off the Paper thread. Its temporary Shield and Reveal state remains local to each match and is cleared on death, disconnect, and shutdown.
+
 Core applies the ordered resources in `db/migration/index.txt` and records successful versions in `tropicube_schema_migrations`. The MySQL advisory lock `tropicube:core:schema` serializes the complete schema preparation across concurrently starting Paper backends. Conditional column changes query `information_schema.columns`; tests reject the unsupported MySQL variants `ADD/DROP COLUMN IF [NOT] EXISTS`.
 
 ## Shutdown

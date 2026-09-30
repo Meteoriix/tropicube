@@ -4,6 +4,11 @@ This document records functional, technical, and operational changes. Entries ar
 
 ## Unreleased
 
+### 2026-09-30
+
+- Added Shield and Reveal sheep to every SheepWars mode, concise combat feedback, and a combat hotbar layout saved across instances.
+- Preserved configured direct sheep damage attributed to its caster instead of replacing it with that caster's sword damage.
+
 ### 2026-09-28
 
 - Prevents opponents from crossing open Fallen Kingdoms base gates until the base becomes neutral, including as vehicle passengers.

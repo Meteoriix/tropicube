@@ -135,6 +135,8 @@ Keep image tags and deployment inputs reproducible. Roll back by restoring the p
 
 Deploy Core and Lobby together. On first startup, `V013__rename_guilds_to_clans.sql` preserves existing data while renaming the schema and notifications before services initialize. An older Core build cannot run after this migration; take the usual MySQL backup before deployment.
 
+For the SheepWars Shield/Reveal update, deploy Core and SheepWars together. Core applies `V014__sheepwars_hotbar.sql` before SheepWars reads combat layouts. This migration adds an independent table and does not alter existing match records. In game, verify layout persistence on a new instance, team-specific outlines, and effect cleanup after death or disconnect.
+
 Update Core and Lobby together, then check Java and Bedrock: three Social tabs, no Clans button in Profile, private name/tag creation, invitations, lists exceeding 21 members, challenges and empty/populated rankings. Check member/officer/owner permissions and removal/transfer/leave confirmations, including last-member deletion. Private input must never reach other players' chat. Test `!`, timeout, logout, navigation during loading, double clicks and `/lang` in all four languages. Simulate a SQL failure and use Refresh. No production port or volume change is needed.
 
 ## Development redeploy

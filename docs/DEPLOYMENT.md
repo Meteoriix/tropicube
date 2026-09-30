@@ -334,6 +334,8 @@ Puis vérifier que Compose peut monter ce chemin et que le daemon correspondant 
 
 La livraison doit mettre à jour Core et Lobby ensemble. Au premier démarrage, `V013__rename_guilds_to_clans.sql` conserve les données existantes en renommant le schéma et les notifications avant l'initialisation des services. Une ancienne version de Core ne peut plus fonctionner après cette migration ; effectuer la sauvegarde MySQL habituelle avant le déploiement.
 
+Pour la mise à jour SheepWars Bouclier/Repérage, livrer Core et SheepWars dans le même lot : Core applique `V014__sheepwars_hotbar.sql` avant que SheepWars charge les préférences de barre. La migration crée une table indépendante et ne modifie aucune ligne de partie existante. Vérifier en jeu la sauvegarde d'une disposition, le retour sur une nouvelle instance, les contours par équipe et la disparition des effets après une mort ou une déconnexion.
+
 Après mise à jour conjointe de Core et Lobby, vérifier sur Java et Bedrock : Social aux trois onglets, absence du bouton Clans dans Profil, création par nom/tag, invitations, pagination de plus de 21 membres, défis et classement vide ou rempli. Vérifier les rôles membre/officier/chef, les confirmations d'exclusion/transfert/départ et l'avertissement de suppression du dernier clan. Une saisie privée ne doit jamais apparaître dans le chat des autres joueurs. Tester `!`, l'expiration, la déconnexion, une navigation pendant chargement, les doubles clics et `/lang` dans les quatre langues. Simuler un échec SQL puis utiliser Actualiser. Aucun changement de ports ni de volume de production n'est requis.
 
 ## Procédure de livraison fiable avant ouverture

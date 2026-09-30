@@ -34,7 +34,11 @@ public enum SheepType {
     POISON("Poison", DyeColor.GREEN, NamedTextColor.DARK_GREEN, "poison",
             "Pose une zone de poison comme un cocktail molotov"),
     FRAGMENTATION("Fragmentation", DyeColor.BLACK, NamedTextColor.DARK_GRAY, "fragmentation",
-            "Explose en 4 bébés moutons qui font de petites explosions");
+            "Explose en 4 bébés moutons qui font de petites explosions"),
+    SHIELD("Bouclier", DyeColor.LIGHT_GRAY, NamedTextColor.WHITE, "shield",
+            "Protège les alliés proches des attaques ennemies"),
+    REVEAL("Repérage", DyeColor.BROWN, NamedTextColor.GOLD, "reveal",
+            "Repère les ennemis proches pour votre équipe");
 
     private final String displayName;
     private final DyeColor wool;

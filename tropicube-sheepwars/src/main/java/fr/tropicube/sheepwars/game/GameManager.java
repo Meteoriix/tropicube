@@ -7,6 +7,7 @@ import fr.tropicube.sheepwars.competitive.RoleLimitPolicy;
 import fr.tropicube.sheepwars.competitive.SheepWarsMode;
 import fr.tropicube.sheepwars.competitive.SheepWarsProgressionService;
 import fr.tropicube.sheepwars.player.GamePlayer;
+import fr.tropicube.sheepwars.player.HotbarLayout;
 import fr.tropicube.sheepwars.player.PlayerClass;
 import fr.tropicube.sheepwars.player.PlayerKit;
 import fr.tropicube.sheepwars.powerup.TeamPowerUpManager;
@@ -75,6 +76,10 @@ public class GameManager {
     private long gameStartedAt;
     private final GlowingEntities glowingEntities;
     private final TeamPowerUpManager teamPowerUpManager;
+    private final Map<UUID, Integer> shieldUntilTick = new HashMap<>();
+    private final Map<RevealView, Integer> revealedUntilTick = new HashMap<>();
+
+    private record RevealView(UUID target, UUID viewer) { }
 
     public GameManager(TropicubeSheepwars plugin) {
         this.plugin = plugin;
@@ -239,6 +244,7 @@ public class GameManager {
     }
 
     public void removePlayer(Player player) {
+        removeCombatEffects(player.getUniqueId());
         GamePlayer gp = players.remove(player.getUniqueId());
         if (gp == null) return;
         restoreCombatAttributes(player);
@@ -268,6 +274,7 @@ public class GameManager {
 
     /** Keeps a ranked participant in the match for the configured reconnection grace period. */
     public void disconnectPlayer(Player player) {
+        removeCombatEffects(player.getUniqueId());
         GamePlayer gamePlayer = players.get(player.getUniqueId());
         if (gamePlayer == null) return;
         if (state == GameState.PLAYING && mode.ranked() && gamePlayer.getTeam() != null
@@ -423,6 +430,7 @@ public class GameManager {
         player.getInventory().setItem(1, plugin.getClassKitMenu().createSelectorItem(player));
         // Slot 2: Map Vote
         player.getInventory().setItem(2, plugin.getMapVoteMenu().createSelectorItem(player));
+        player.getInventory().setItem(3, plugin.getHotbarLayoutMenu().createSelectorItem(player));
         // Slot 4: Settings+Launch (host)
         if (player.getUniqueId().equals(hostUuid)) {
             player.getInventory().setItem(4, plugin.getGameSettingsMenu().createSelectorItem(player));
@@ -644,8 +652,7 @@ public class GameManager {
                 Player bukkitPlayer = disadvantagedPlayers.get(playerIndex).getBukkitPlayer();
                 if (bukkitPlayer == null) continue;
                 for (int bonus = 0; bonus < bonuses.get(playerIndex); bonus++) {
-                    bukkitPlayer.getInventory().addItem(plugin.getSheepManager()
-                            .createSheepItem(plugin.getSheepManager().randomSheepType(bukkitPlayer.getUniqueId())));
+                    giveCombatSheep(bukkitPlayer, plugin.getSheepManager().randomSheepType(bukkitPlayer.getUniqueId()));
                 }
             }
         }
@@ -670,6 +677,7 @@ public class GameManager {
 
     private void giveBaseKit(Player p, GamePlayer gp) {
         PlayerKit kit = gp.getKit();
+        HotbarLayout layout = plugin.getPlayerDataManager().getLayout(p.getUniqueId());
 
         // Sword
         ItemStack sword;
@@ -684,7 +692,7 @@ public class GameManager {
             m.setUnbreakable(true);
             sword.setItemMeta(m);
         }
-        p.give(sword);
+        p.getInventory().setItem(layout.swordSlot(), sword);
 
         // Arc
         ItemStack bow = new ItemStack(Material.BOW);
@@ -695,8 +703,8 @@ public class GameManager {
         bowMeta.setHideTooltip(true);
         bowMeta.setEnchantmentGlintOverride(false);
         bow.setItemMeta(bowMeta);
-        p.give(new ItemStack(Material.ARROW));
-        p.give(bow);
+        p.getInventory().setItem(layout.arrowSlot(), new ItemStack(Material.ARROW));
+        p.getInventory().setItem(layout.bowSlot(), bow);
 
         // Armor
         LeatherArmorMeta leatherArmorMeta = (LeatherArmorMeta) new ItemStack(Material.LEATHER_HELMET).getItemMeta();
@@ -723,8 +731,19 @@ public class GameManager {
         p.getInventory().setItem(EquipmentSlot.FEET, boots);
 
         // Starting sheep
-        p.getInventory().addItem(plugin.getSheepManager().createSheepItem(
-                plugin.getSheepManager().randomSheepType(p.getUniqueId())));
+        giveCombatSheep(p, plugin.getSheepManager().randomSheepType(p.getUniqueId()));
+    }
+
+    /** Fills the preferred sheep slot when free, preserving changes made during combat. */
+    public boolean giveCombatSheep(Player player, SheepType type) {
+        ItemStack item = plugin.getSheepManager().createSheepItem(type, player);
+        int preferred = plugin.getPlayerDataManager().getLayout(player.getUniqueId()).sheepSlot();
+        ItemStack current = player.getInventory().getItem(preferred);
+        if (current == null || current.getType().isAir()) {
+            player.getInventory().setItem(preferred, item);
+            return true;
+        }
+        return player.getInventory().addItem(item).isEmpty();
     }
 
     private PlayerKit randomEnabledKit() {
@@ -774,6 +793,7 @@ public class GameManager {
 
     private void gameTick() {
         gameTime--;
+        expireCombatEffects();
 
         if (gameTime <= 0) {
             // Tie by timeout: the team with the most players alive wins
@@ -814,7 +834,7 @@ public class GameManager {
             if (plugin.getSheepManager().countStoredSheep(p)
                     >= plugin.getGameplayBalance().integer("global.max-stored-sheep")) continue;
             SheepType type = plugin.getSheepManager().randomSheepType(p.getUniqueId());
-            if (!p.getInventory().addItem(plugin.getSheepManager().createSheepItem(type)).isEmpty()) continue;
+            if (!giveCombatSheep(p, type)) continue;
             int nextInterval = (int) Math.max(1, Math.round(sheepDeliverySchedule.intervalSeconds()
                     * masteryEffect(gp, "delivery-interval-multiplier", 1.0)));
             sheepDeliverySchedule.markDelivered(p.getUniqueId(), nextInterval);
@@ -830,6 +850,7 @@ public class GameManager {
         GamePlayer gp = getPlayer(player);
         if (gp == null || !gp.isAlive()) return;
 
+        removeCombatEffects(player.getUniqueId());
         gp.setAlive(false);
         disableGlowingFor(gp);
         player.setGameMode(GameMode.SPECTATOR);
@@ -840,6 +861,8 @@ public class GameManager {
             GamePlayer killerGp = getPlayer(killer);
             if (killerGp != null && killerGp.getTeam() != gp.getTeam()) {
                 killerGp.addKill();
+                killer.sendActionBar(LangHelper.component(killer, "sw.combat-elimination"));
+                killer.playSound(killer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6F, 1.2F);
                 for (GamePlayer gp2 : players.values()) {
                     Player p2 = gp2.getBukkitPlayer();
                     if (p2 == null) continue;
@@ -875,6 +898,7 @@ public class GameManager {
     private void endGame(GameTeam winner) {
         if (state != GameState.PLAYING) return;
         state = GameState.ENDING;
+        clearCombatEffects();
         updateInstanceStatus(ServerInstance.Status.GAME_ENDING);
 
         if (currentTask != null) currentTask.cancel();
@@ -1109,6 +1133,91 @@ public class GameManager {
                 subject.getUuid(), viewer.getUuid(), subject.getTeam() == viewer.getTeam())).toList();
     }
 
+    /** Applies the configured shield once to allies standing near the impact. */
+    public void grantShield(Player thrower, Location impact) {
+        GamePlayer owner = getPlayer(thrower);
+        if (state != GameState.PLAYING || owner == null || !owner.isAlive()) return;
+        double radius = plugin.getGameplayBalance().decimal("sheep.shield.radius");
+        int expiry = Bukkit.getCurrentTick() + plugin.getGameplayBalance().ticks("sheep.shield.duration-seconds");
+        for (GamePlayer ally : getAliveTeamPlayers(owner.getTeam())) {
+            Player recipient = ally.getBukkitPlayer();
+            if (recipient == null || recipient.getWorld() != impact.getWorld()
+                    || recipient.getLocation().distanceSquared(impact) > radius * radius) continue;
+            shieldUntilTick.put(recipient.getUniqueId(), expiry);
+            recipient.sendActionBar(LangHelper.component(recipient, "sw.shield-active"));
+        }
+    }
+
+    /** Exposes enemies near an impact to connected members of the caster's team only. */
+    public void revealEnemies(Player thrower, Location impact) {
+        GamePlayer owner = getPlayer(thrower);
+        if (state != GameState.PLAYING || owner == null || !owner.isAlive()) return;
+        double radius = plugin.getGameplayBalance().decimal("sheep.reveal.radius");
+        int expiry = Bukkit.getCurrentTick() + plugin.getGameplayBalance().ticks("sheep.reveal.duration-seconds");
+        Set<UUID> notifiedViewers = new HashSet<>();
+        for (GamePlayer enemy : getAliveTeamPlayers(owner.getTeam() == GameTeam.RED ? GameTeam.BLUE : GameTeam.RED)) {
+            Player target = enemy.getBukkitPlayer();
+            if (target == null || target.getWorld() != impact.getWorld()
+                    || target.getLocation().distanceSquared(impact) > radius * radius) continue;
+            for (GamePlayer ally : getAliveTeamPlayers(owner.getTeam())) {
+                Player viewer = ally.getBukkitPlayer();
+                if (viewer == null) continue;
+                if (notifiedViewers.add(viewer.getUniqueId())) {
+                    viewer.sendActionBar(LangHelper.component(viewer, "sw.reveal-active"));
+                }
+                RevealView key = new RevealView(target.getUniqueId(), viewer.getUniqueId());
+                if (revealedUntilTick.containsKey(key)) {
+                    revealedUntilTick.put(key, expiry);
+                    continue;
+                }
+                try {
+                    glowingEntities.setGlowing(target, viewer);
+                    revealedUntilTick.put(key, expiry);
+                } catch (ReflectiveOperationException error) {
+                    plugin.getLogger().log(java.util.logging.Level.WARNING,
+                            MessageStyle.log("sw", "GAME", "<yellow>Repérage impossible"), error);
+                }
+            }
+        }
+    }
+
+    public boolean isShielded(UUID playerId) {
+        return shieldUntilTick.getOrDefault(playerId, 0) > Bukkit.getCurrentTick();
+    }
+
+    private void expireCombatEffects() {
+        int now = Bukkit.getCurrentTick();
+        shieldUntilTick.entrySet().removeIf(entry -> entry.getValue() <= now);
+        for (RevealView key : List.copyOf(revealedUntilTick.keySet())) {
+            if (revealedUntilTick.get(key) <= now) clearReveal(key);
+        }
+    }
+
+    private void removeCombatEffects(UUID playerId) {
+        shieldUntilTick.remove(playerId);
+        for (RevealView key : List.copyOf(revealedUntilTick.keySet())) {
+            if (key.target().equals(playerId) || key.viewer().equals(playerId)) clearReveal(key);
+        }
+    }
+
+    private void clearCombatEffects() {
+        shieldUntilTick.clear();
+        for (RevealView key : List.copyOf(revealedUntilTick.keySet())) clearReveal(key);
+    }
+
+    private void clearReveal(RevealView key) {
+        revealedUntilTick.remove(key);
+        Player target = Bukkit.getPlayer(key.target());
+        Player viewer = Bukkit.getPlayer(key.viewer());
+        if (target == null || viewer == null) return;
+        try {
+            glowingEntities.unsetGlowing(target, viewer);
+        } catch (ReflectiveOperationException error) {
+            plugin.getLogger().log(java.util.logging.Level.FINE,
+                    MessageStyle.log("sw", "GAME", "<yellow>Retrait du repérage impossible"), error);
+        }
+    }
+
     public void enableTeamGlowing() {
         for(GameTeam team : GameTeam.values()) {
             for(GamePlayer teamPlayer : getTeamPlayers(team)) {
@@ -1130,6 +1239,18 @@ public class GameManager {
             }
         }
 
+    }
+
+    /** Rebuilds cached player-facing items immediately after /lang. */
+    public void refreshLanguage(Player player) {
+        GamePlayer gamePlayer = players.get(player.getUniqueId());
+        if (gamePlayer == null) return;
+        if (state == GameState.WAITING || state == GameState.STARTING) {
+            setupWaitingHotbar(player);
+        } else {
+            plugin.getSheepManager().refreshPlayerItems(player);
+            if (!gamePlayer.isAlive()) player.getInventory().setItem(8, createLeaveItem(player.getUniqueId()));
+        }
     }
 
     private void disableGlowingFor(GamePlayer gamePlayer) {
@@ -1172,6 +1293,7 @@ public class GameManager {
     }
 
     public void shutdown() {
+        clearCombatEffects();
         if (currentTask != null) currentTask.cancel();
         currentTask = null;
         cancelReconnectTasks();

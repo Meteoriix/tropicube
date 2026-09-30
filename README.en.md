@@ -17,7 +17,7 @@ The Lobby game selector includes a Beta category for experimental queues, curren
 | `tropicube-velocity` | Proxy routing, queues, dynamic instance lifecycle, and `/nick` |
 | `tropicube-core` | Player data, economy, grades, permissions, languages, moderation, friends, and parties |
 | `tropicube-lobby` | Lobby menus, server selection, Social menu, language selection, and custom games |
-| `tropicube-sheepwars` | Complete SheepWars minigame |
+| `tropicube-sheepwars` | SheepWars with seventeen special sheep, ranked play, and persistent combat hotbar layouts |
 | `tropicube-fallenkingdoms` | Dynamic Paper game for 2–5 kingdoms with configurable maps, hearts, kits, phase protections, respawns, and sudden death |
 
 ## Runtime architecture

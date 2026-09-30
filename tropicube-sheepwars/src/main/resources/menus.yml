@@ -1,5 +1,10 @@
 version: 1
 menus:
+  combat-hotbar:
+    title-key: sw.hotbar-menu-title
+    rows: 5
+    frame: neutral
+    buttons: {}
   class-selector:
     title-key: sw.class-menu-title
     rows: 1

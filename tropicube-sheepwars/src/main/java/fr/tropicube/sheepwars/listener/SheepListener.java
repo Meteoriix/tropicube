@@ -55,7 +55,7 @@ public class SheepListener implements Listener {
                 && SheepRecoveryPolicy.canRecover(sheepManager.getSheepOwner(sheep), player.getUniqueId())
                 && sheepManager.countStoredSheep(player)
                 < plugin.getGameplayBalance().integer("global.max-stored-sheep")) {
-            player.getInventory().addItem(sheepManager.createSheepItem(type));
+            plugin.getGameManager().giveCombatSheep(player, type);
         }
     }
 

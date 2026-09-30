@@ -6,6 +6,7 @@ import fr.tropicube.sheepwars.player.GamePlayer;
 import fr.tropicube.sheepwars.player.PlayerKit;
 import fr.tropicube.sheepwars.sheep.types.*;
 import fr.tropicube.sheepwars.util.ItemBuilder;
+import fr.tropicube.sheepwars.util.LangHelper;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -94,6 +95,8 @@ public class SheepManager {
         register(new StrengthSheep());
         register(new PoisonSheep());
         register(new FragmentationSheep());
+        register(new ShieldSheep());
+        register(new RevealSheep());
 
         buildWeightCache();
     }
@@ -199,14 +202,14 @@ public class SheepManager {
 
     // ── Item creation ──────────────────────────────────────────────────────
 
-    public ItemStack createSheepItem(SheepType type) {
+    public ItemStack createSheepItem(SheepType type, Player player) {
         Material wool = getWoolMaterial(type);
 
-        Component name = Component.text("Mouton " + type.getDisplayName())
+        Component name = LangHelper.component(player, "sw.catalog-sheep-" + type.getConfigKey() + "-name")
                 .color(type.getTextColor())
                 .decoration(TextDecoration.ITALIC, false);
 
-        Component lore = Component.text(type.getDescription())
+        Component lore = LangHelper.component(player, "sw.catalog-sheep-" + type.getConfigKey() + "-description")
                 .color(NamedTextColor.GRAY)
                 .decoration(TextDecoration.ITALIC, false);
 
@@ -231,6 +234,18 @@ public class SheepManager {
     /** Drops the draw history of a player that left the match. */
     public void forgetSheepHistory(UUID playerId) {
         sheepSequencePicker.remove(playerId);
+    }
+
+    /** Re-renders carried sheep after a language change without changing their identity. */
+    public void refreshPlayerItems(Player player) {
+        for (int slot = 0; slot < player.getInventory().getSize(); slot++) {
+            ItemStack item = player.getInventory().getItem(slot);
+            SheepType type = getSheepType(item);
+            if (type == null) continue;
+            ItemStack translated = createSheepItem(type, player);
+            translated.setAmount(item.getAmount());
+            player.getInventory().setItem(slot, translated);
+        }
     }
 
     // ── Sheep lifecycle ────────────────────────────────────────────────────
