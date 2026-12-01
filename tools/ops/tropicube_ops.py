@@ -17,6 +17,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = ("lobby", "sheepwars", "fallenkingdoms", "velocity")
 STATIC_SERVICES = ("mysql", "redis", "docker-proxy")
+VELOCITY_RUNTIME_KEYS = ("VELOCITY_VERSION", "VELOCITY_BUILD_ID")
 MYSQL_CONTAINER = "tropicube-mysql"
 REDIS_CONTAINER = "tropicube-redis"
 # A windowless task has no console to inherit. Explicitly suppress console creation
@@ -261,10 +262,66 @@ def require_network_maintenance(reason, *, drained=False):
         raise RuntimeError("Maintenance drain deadline has not elapsed")
 
 
+def candidate_manifest(tag):
+    return state_dir() / "candidates" / (tag + ".json")
+
+
+def image_ids(tag):
+    return {name: docker("image", "inspect", f"tropicube-{name}:{tag}", "--format", "{{.Id}}") for name in IMAGES}
+
+
+def record_candidate(tag):
+    if not re.fullmatch(r"[0-9]{8}-[0-9]{6}", tag):
+        raise ValueError("Expected UTC image lot YYYYMMDD-HHMMSS")
+    paper_check = 'set -eu; test -s "/data/paper-${TROPICUBE_PAPER_VERSION}-${TROPICUBE_PAPER_BUILD}.jar"; test -s "/data/cache/mojang_${TROPICUBE_PAPER_VERSION}.jar"; test -s "/data/versions/${TROPICUBE_PAPER_VERSION}/paper-${TROPICUBE_PAPER_VERSION}.jar"; test -s "/data/bukkit.yml"; test -s "/data/config/paper-world-defaults.yml"'
+    for name in IMAGES:
+        if name != "velocity":
+            docker("run", "--rm", "--entrypoint", "/bin/sh", f"tropicube-{name}:{tag}", "-c", paper_check)
+    bridge_files = {}
+    dockerfile = (ROOT / "dockerfiles" / "Dockerfile.velocity").read_text(encoding="utf-8")
+    for line in dockerfile.replace(chr(92) + chr(10), " ").splitlines():
+        match = re.search(r"--checksum=sha256:([a-f0-9]{64}) .* (/opt/tropicube/server/plugins/[^ ]+[.]jar)$", line)
+        if match:
+            digest, path = match.groups()
+            bridge_files[path] = digest
+    if {Path(path).name for path in bridge_files} != {"Geyser-Velocity.jar", "floodgate-velocity.jar"}:
+        raise ValueError("Both proxy bridges require checksums in Dockerfile.velocity")
+    script = "set -eu; " + "; ".join(
+        f"echo '{digest}  {path}' | sha256sum -c -" for path, digest in bridge_files.items()
+    ) + "; test -s /opt/tropicube/server/plugins/Geyser-Velocity/config.yml; test -s /opt/tropicube/server/plugins/floodgate/config.yml"
+    docker("run", "--rm", "--entrypoint", "/bin/sh", f"tropicube-velocity:{tag}", "-c", script)
+    artifacts = {}
+    for plugin in IMAGES:
+        for path in sorted((ROOT / "dockerfiles" / "plugins" / plugin).glob("*.jar")):
+            artifacts[path.relative_to(ROOT).as_posix()] = checksum(path)
+    write_json(candidate_manifest(tag), {
+        "lot": tag, "revision": run(["git", "rev-parse", "HEAD"]),
+        "tracked_diff_sha256": hashlib.sha256(run(["git", "diff", "--binary", "HEAD"]).encode()).hexdigest(),
+        "images": image_ids(tag), "artifacts": artifacts, "bridges": bridge_files, "smoke": None,
+    })
+
+
+def deployed_velocity_runtime():
+    """Capture only the proxy download selectors, which can differ between Compose releases."""
+    template = ('{{range .Config.Env}}{{if or (eq (index (split . "=") 0) "VELOCITY_VERSION") '
+                '(eq (index (split . "=") 0) "VELOCITY_BUILD_ID")}}{{println .}}{{end}}{{end}}')
+    try:
+        values = dict(line.split("=", 1) for line in
+                      docker("inspect", "tropicube-velocity", "--format", template).splitlines())
+    except (RuntimeError, ValueError):
+        return None
+    return {key: values.get(key, "") for key in VELOCITY_RUNTIME_KEYS}
+
+
 def activate(tag, restart):
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}", tag): raise ValueError("Expected UTC image lot YYYYMMDD-HHMMSS")
     # Resolve the entire lot before any live tag is changed.
-    target = {name: docker("image", "inspect", f"tropicube-{name}:{tag}", "--format", "{{.Id}}") for name in IMAGES}
+    target = image_ids(tag)
+    candidate = candidate_manifest(tag)
+    if candidate.exists():
+        qualification = json.loads(candidate.read_text(encoding="utf-8"))
+        if qualification["images"] != target:
+            raise ValueError("Candidate image IDs differ from the build manifest")
     previous = {}
     for name in IMAGES:
         try: previous[name] = docker("image", "inspect", f"tropicube-{name}:latest", "--format", "{{.Id}}")
@@ -281,6 +338,7 @@ def activate(tag, restart):
         except RuntimeError: pass
     manifest = {"lot": tag, "images": target, "previous": previous,
                 "static_images": static_target, "static_previous": static_previous,
+                "velocity_previous": deployed_velocity_runtime(),
                 "state": "prepared", "created_at": time.time()}
     path = state_dir() / "releases" / (tag + ".json")
     if path.exists():
@@ -289,6 +347,8 @@ def activate(tag, restart):
         if not resumable or existing["images"] != target or existing["previous"] != previous:
             raise ValueError("Release changed or requires rollback before retrying")
         manifest = existing
+        if not manifest.get("velocity_previous"):
+            manifest["velocity_previous"] = deployed_velocity_runtime()
 
     def phase(name):
         manifest["phase"] = name
@@ -366,33 +426,63 @@ def rollback(tag):
         raise ValueError("Live tags have not changed; retry activation after resolving the failure")
     previous = manifest.get("previous", {})
     static_previous = manifest.get("static_previous", {})
-    if set(previous) != set(IMAGES) or set(static_previous) != set(STATIC_SERVICES):
+    target = manifest.get("images", {})
+    if set(previous) != set(IMAGES) or set(static_previous) != set(STATIC_SERVICES) or set(target) != set(IMAGES):
         raise ValueError("Release manifest has no complete rollback image set")
-    running = docker("ps", "--filter", "name=^/tropicube-velocity$", "--format", "{{.ID}}")
-    if running:
-        reason = "Infrastructure rollback " + tag
-        docker("exec", "tropicube-velocity", "rcon-cli", "maintenance network on 1 " + reason)
-        require_network_maintenance(reason)
-        for _ in range(13): time.sleep(5)
-        require_network_maintenance(reason, drained=True)
-        docker("compose", "stop", "velocity", timeout=180)
-    remaining = docker("ps", "--filter", "label=fr.tropicube.dynamic=true", "--format", "{{.ID}}")
-    if remaining: raise RuntimeError("Dynamic backends are still running; stop them before rollback")
-    for name, image_id in previous.items():
-        docker("tag", image_id, f"tropicube-{name}:latest")
-    override = {"services": {name: {"image": image_id} for name, image_id in static_previous.items()}}
-    override["services"]["velocity"] = {"image": previous["velocity"]}
-    override_path = state_dir() / "releases" / (tag + "-rollback.json")
-    write_json(override_path, override)
-    compose_files = ("-f", str(ROOT / "docker-compose.yml"), "-f", str(override_path))
-    for service in STATIC_SERVICES:
-        docker("compose", *compose_files, "up", "-d", "--no-deps", "--force-recreate", "--wait",
-               "--wait-timeout", "180", service, timeout=240)
-    docker("compose", *compose_files, "up", "-d", "--no-build", "--wait", "--wait-timeout", "180",
-           "velocity", timeout=240)
-    manifest["state"] = "rolled_back"
-    manifest["rolled_back_at"] = time.time()
-    write_json(path, manifest)
+    current = image_ids("latest")
+    current_state = manifest.get("state")
+    changing = current_state in ("changing_tags", "failed_after_tags", "rollback_in_progress", "rollback_failed")
+    if current != target and (not changing or any(value not in (target[name], previous[name])
+                                                   for name, value in current.items())):
+        raise ValueError("The live image tags do not belong to this release")
+    previous_runtime = manifest.get("velocity_previous")
+    if not isinstance(previous_runtime, dict) or set(previous_runtime) != set(VELOCITY_RUNTIME_KEYS):
+        raise ValueError("The previous Velocity runtime selectors must be recorded before rollback")
+    for image_id in set(previous.values()) | set(static_previous.values()):
+        docker("image", "inspect", image_id, "--format", "{{.Id}}")
+
+    def phase(name):
+        manifest["phase"] = name
+        write_json(path, manifest)
+
+    reason = "Infrastructure rollback " + tag
+    manifest["state"] = "rollback_in_progress"
+    try:
+        phase("rollback_drain")
+        running = docker("ps", "--filter", "name=^/tropicube-velocity$", "--format", "{{.ID}}")
+        if running:
+            docker("exec", "tropicube-velocity", "rcon-cli", "maintenance network on 1 " + reason)
+            require_network_maintenance(reason)
+            for _ in range(13):
+                time.sleep(5)
+            require_network_maintenance(reason, drained=True)
+            docker("compose", "stop", "velocity", timeout=180)
+        remaining = docker("ps", "--filter", "label=fr.tropicube.dynamic=true", "--format", "{{.ID}}")
+        if remaining:
+            raise RuntimeError("Dynamic backends are still running; stop them before rollback")
+        phase("rollback_tags")
+        for name, image_id in previous.items():
+            docker("tag", image_id, f"tropicube-{name}:latest")
+        override = {"services": {name: {"image": image_id} for name, image_id in static_previous.items()}}
+        override["services"]["velocity"] = {"image": previous["velocity"], "environment": previous_runtime}
+        override_path = state_dir() / "releases" / (tag + "-rollback.json")
+        write_json(override_path, override)
+        compose_files = ("-f", str(ROOT / "docker-compose.yml"), "-f", str(override_path))
+        phase("rollback_restart")
+        for service in STATIC_SERVICES:
+            docker("compose", *compose_files, "up", "-d", "--no-deps", "--force-recreate", "--wait",
+                   "--wait-timeout", "180", service, timeout=240)
+        docker("compose", *compose_files, "up", "-d", "--no-build", "--wait", "--wait-timeout", "180",
+               "velocity", timeout=240)
+        manifest["state"] = "rolled_back"
+        manifest["rolled_back_at"] = time.time()
+        manifest.pop("error", None)
+        phase("rollback_complete")
+    except Exception as failure:
+        manifest["state"] = "rollback_failed"
+        manifest["error"] = type(failure).__name__
+        write_json(path, manifest)
+        raise
     print("Rollback images restored; maintenance remains enabled pending data and gameplay validation")
 
 
@@ -401,6 +491,8 @@ def main(arguments=None):
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("backup")
     sub.add_parser("diagnose")
+    candidate = sub.add_parser("record-candidate")
+    candidate.add_argument("tag")
     verify = sub.add_parser("verify-backup"); verify.add_argument("directory")
     release = sub.add_parser("activate"); release.add_argument("tag"); release.add_argument("--skip-restart", action="store_true")
     rollback_parser = sub.add_parser("rollback"); rollback_parser.add_argument("tag")
@@ -408,6 +500,9 @@ def main(arguments=None):
     os.umask(0o077)
     try:
         if args.command == "diagnose": return diagnose()
+        if args.command == "record-candidate":
+            record_candidate(args.tag)
+            return 0
         if args.command == "verify-backup": verify_backup(args.directory); print("Backup integrity verified"); return 0
         with operation_lock():
             if args.command == "backup": backup()

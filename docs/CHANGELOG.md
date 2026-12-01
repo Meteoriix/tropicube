@@ -6,6 +6,11 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ### 2026-12-01
 
+- Conserve les brouillons par module, traduit sur demande, valide et sauvegarde les ressources par lot avant le rechargement en jeu.
+- Enregistre les identifiants et empreintes des images candidates, détecte les écarts de ressources et vérifie la reprise AOF après restauration Redis.
+- Réessaie les transferts classés partiels et récupère l’autorisation du retour au lobby depuis le résultat de partie validé en SQL.
+- Met à jour le wrapper Maven, l’éditeur frontend et le lot candidat Paper, Velocity, MySQL et Redis.
+
 - Réserve un serveur distinct à chaque lot classé et confirme l'inscription après l'acceptation de Velocity.
 - Dissocie le retour au lobby de la suppression Docker et rejoue les récompenses SheepWars après une interruption.
 - Valide les mises à jour YAML avant remplacement, sérialise les sauvegardes de l'éditeur et vérifie les ressources Docker et Git LFS en CI.

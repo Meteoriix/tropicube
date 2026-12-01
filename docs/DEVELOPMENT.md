@@ -10,7 +10,7 @@ Ce guide décrit le cycle de développement recommandé pour Tropicube, depuis l
 - Node.js 24 pour reconstruire le site documentaire ;
 - un IDE compatible EditorConfig, IntelliJ IDEA étant recommandé pour les modules Java.
 
-Maven n'a pas besoin d'être installé globalement : `mvnw.cmd` et `mvnw` téléchargent la version 3.9.11 contrôlée par le projet.
+Maven n'a pas besoin d'être installé globalement : `mvnw.cmd` et `mvnw` téléchargent la version 3.10.2 contrôlée par le projet.
 
 ## Organisation Git
 
@@ -46,10 +46,7 @@ bash ./mvnw -pl tropicube-sheepwars -am test
 
 Les fichiers `tropicube-core/src/main/resources/languages/*.yml` et
 `tropicube-velocity/src/main/resources/languages/*.yml` sont les sources de vérité des traductions.
-La phase Maven `process-resources` de chaque module recopie automatiquement ces fichiers, sans
-filtrage, vers `dockerfiles/configs/TropicubeCore/languages` et
-`dockerfiles/configs/TropicubeVelocity/languages`. Il ne faut donc pas personnaliser directement
-les copies Docker : elles sont remplacées au prochain build ou déploiement.
+Maven ne modifie pas les copies Docker. L’éditeur les synchronise à la sauvegarde. Après une édition manuelle, utiliser le contrôle explicite des ressources décrit ci-dessous.
 
 L'[éditeur de langues](LANGUAGE_EDITOR.md) fournit une vue structurée, un mode YAML brut, des aperçus MiniMessage et un workflow LibreTranslate. Il se lance avec `language-editor.ps1` ou `language-editor.sh` ; ses tests frontend et backend font partie de la CI.
 
@@ -185,4 +182,53 @@ Validation automatisée finale : réacteur `mvnw clean verify` réussi (300 test
 
 ## Ressources Docker et cartes
 
-Le build Maven écrit dans les répertoires `target/`. Après une modification d'une ressource embarquée, utiliser `node tools/ops/check-repository-resources.mjs --sync` pour actualiser explicitement les copies Docker et relire le diff. Sans paramètre, la commande vérifie la parité et les pointeurs Git LFS. Les configurations principales de Velocity, du Lobby et de SheepWars ont des surcharges Docker déclarées dans ce script. Éditer ces surcharges en tenant compte de l'environnement de déploiement.
+Le build Maven écrit dans les répertoires `target/`. Après une modification d'une ressource embarquée, utiliser `node tools/ops/check-repository-resources.mjs --sync tropicube-core:languages/fr.yml` pour actualiser explicitement les copies Docker et relire le diff. Sans paramètre, la commande vérifie la parité et les pointeurs Git LFS. Les configurations principales de Velocity, du Lobby et de SheepWars ont des surcharges Docker déclarées dans ce script. Éditer ces surcharges en tenant compte de l'environnement de déploiement.
+
+
+## Choisir les contrôles
+
+- Texte : valider dans l’éditeur, contrôler les diagnostics communs et la parité Docker. Rejouer le parcours en jeu si le rendu ou un écran actif change.
+- Code : lancer les tests ciblés avec le Wrapper et les dépendances du module, puis le réacteur pour les contrats partagés ou les changements transversaux.
+- Exploitation et dépendances : valider les scripts natifs, Compose, MySQL et Redis jetables et le lot isolé. Vérifier la restauration pour tout changement des données ou images de stockage.
+
+## Ajouter une fonctionnalité depuis un game design
+
+Le fichier de game design `.md` fourni par l'utilisateur est la source fonctionnelle principale. Lire ce fichier intégralement avant de coder, puis confronter chaque règle au code des mini-jeux déjà présents afin de réutiliser les conventions éprouvées sans copier leurs responsabilités métier propres.
+
+Transformer le game design en éléments vérifiables :
+
+- boucle de jeu et conditions de victoire/défaite ;
+- états et transitions ;
+- équipes, rôles, classes, kits, objets et capacités ;
+- règles de combat, temporisations et équilibrage configurable ;
+- cartes, spawns, limites du monde et restauration ;
+- interface joueur, commandes, permissions, messages et sons ;
+- données persistantes, statistiques, reconnexion et abandon ;
+- interactions avec lobby, Velocity, Redis, Docker et Core ;
+- critères d'acceptation, tests automatiques et scénarios en jeu.
+
+Produire avant l'implémentation un tableau comparatif des éléments réutilisables, à généraliser, propres aux jeux existants et nouveaux. Signaler les ambiguïtés qui changeraient fortement le résultat. Pour les détails réversibles, choisir une valeur par défaut configurable et documenter l'hypothèse.
+
+Séparer le domaine du framework : modèles et règles métier Java purs, services applicatifs, puis adaptateurs Paper/Velocity/Redis. Modéliser le cycle de partie avec une machine à états explicite, rendre les transitions idempotentes et empêcher qu'un événement tardif agisse sur une partie terminée. Les listeners et tâches ne doivent plus pouvoir agir après la fin ou l'arrêt.
+
+## Créer un nouveau mini-jeu
+
+Pour un mini-jeu autonome :
+
+1. lire le fichier game design `.md` fourni, analyser SheepWars et tout autre mini-jeu existant, puis produire le tableau réutilisable/généralisable/existant/nouveau ;
+2. résoudre ou signaler les ambiguïtés importantes avant de figer l'architecture ;
+3. créer un module Maven `tropicube-<nom>` et l'ajouter au POM parent ;
+4. réutiliser Core et Docker API sans dupliquer leurs responsabilités et sans dépendre du métier de SheepWars ou d'un autre jeu ;
+5. créer le descripteur Paper, la configuration validée, les fichiers de langue séparés et les ressources nécessaires ;
+6. modéliser le cycle par une machine à états explicite et placer règles/catalogues dans des classes testables indépendantes de Bukkit ;
+7. rendre configurables durées, équipes, kits, règles et équilibrage, sans valeurs métier dispersées dans le code ;
+8. ajouter commandes, permissions et textes localisés harmonisés ;
+9. gérer démarrage, compte à rebours, partie, fin, reconnexion, arrêt, désactivation des listeners et annulation de toutes les tâches ;
+10. ajouter template Docker, configuration, monde ou mécanisme de chargement de carte ;
+11. intégrer la création/routage Velocity, Redis, Compose et les deux scripts de déploiement ;
+12. ajouter les tests unitaires à chaque logique pure et les scénarios d'intégration nécessaires ;
+13. après chaque étape cohérente, exécuter les tests et le build Maven concernés sans introduire de stub masquant une erreur ;
+14. créer une page complète de game design dans `docs/`, l'ajouter à `docs-site/build.mjs`, puis documenter commandes, configuration, architecture et déploiement ;
+15. relire le diff, signaler risques et éléments non testés, vérifier Windows/Linux, reconstruire le site, exécuter le réacteur complet et committer par étapes cohérentes.
+
+Le module ne doit pas supposer une seule instance, conserver un état global entre deux parties ou faire confiance à un événement Redis sans valider l'identifiant et le propriétaire de l'instance.

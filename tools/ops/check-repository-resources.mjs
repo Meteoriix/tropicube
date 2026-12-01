@@ -1,10 +1,15 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const sync = process.argv.includes("--sync");
+const selections = process.argv.slice(2);
+const sync = selections.shift() === "--sync";
+if ((!sync && process.argv.length > 2) || (sync && !selections.length)) {
+  throw new Error("Usage: node tools/ops/check-repository-resources.mjs [--sync <module>:<path> ...]");
+}
+const pending = new Set(selections);
 const modules = {
   "tropicube-core": "TropicubeCore",
   "tropicube-velocity": "TropicubeVelocity",
@@ -25,19 +30,33 @@ const errors = [];
 for (const [module, plugin] of Object.entries(modules)) {
   const sources = join(root, module, "src/main/resources");
   const mirrors = join(root, "dockerfiles/configs", plugin);
-  const files = readdirSync(sources, { recursive: true, withFileTypes: true })
-    .filter(file => file.isFile() && file.name.endsWith(".yml"))
-    .map(file => relative(sources, join(file.parentPath, file.name)).split(sep).join("/"))
-    .filter(name => name.startsWith("languages/") || mirroredConfigs.has(name));
+  const managed = name => name.startsWith("languages/") || mirroredConfigs.has(name);
+  const list = directory => existsSync(directory)
+    ? readdirSync(directory, { recursive: true, withFileTypes: true })
+      .filter(file => file.isFile() && file.name.endsWith(".yml"))
+      .map(file => relative(directory, join(file.parentPath, file.name)).split(sep).join("/"))
+      .filter(managed)
+    : [];
+  const files = new Set(list(sources));
   for (const name of files) {
     if (dockerOverrides.has(plugin + "/" + name)) continue;
+    if (sync && !pending.delete(module + ":" + name)) continue;
     const source = readFileSync(join(sources, name), "utf8").replaceAll("\r\n", "\n");
     const target = join(mirrors, name);
     if (sync) {
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, source);
+    } else if (!existsSync(target)) {
+      errors.push("Docker mirror missing: " + plugin + "/" + name);
     } else if (readFileSync(target, "utf8").replaceAll("\r\n", "\n") !== source) {
       errors.push("Docker mirror differs: " + plugin + "/" + name);
+    }
+  }
+  if (!sync) {
+    for (const name of list(mirrors)) {
+      if (!files.has(name) && !dockerOverrides.has(plugin + "/" + name)) {
+        errors.push("Docker mirror has no source: " + plugin + "/" + name);
+      }
     }
   }
 }
@@ -57,6 +76,7 @@ if (!sync) {
     if (pointer.status !== 0) errors.push("Missing canonical Git LFS pointer: " + region);
   }
 }
+for (const selection of pending) errors.push("Unknown or overridden mirror: " + selection);
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exitCode = 1;

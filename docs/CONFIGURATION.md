@@ -112,7 +112,7 @@ Chaque entrée de `templates` décrit :
 - `auto-stop`, `auto-stop-delay` ;
 - variables d'environnement passées à l'image Paper.
 
-Les templates Paper fournis fixent `VERSION: "26.3"` et `PAPER_BUILD: "8"`. Ce build alpha explicitement qualifié garantit que le runtime sélectionné au démarrage correspond aux artefacts préchauffés dans les trois Dockerfiles Paper. Toute mise à jour doit modifier ensemble ces valeurs, les arguments par défaut des Dockerfiles et la dépendance Paper du POM parent, puis reconstruire et requalifier les quatre images du lot.
+Les templates Paper fournis fixent `VERSION: "26.3"` et `PAPER_BUILD: "273"`. Ce build stable explicitement épinglé garantit que le runtime sélectionné au démarrage correspond aux artefacts préchauffés dans les trois Dockerfiles Paper. Toute mise à jour doit modifier ensemble ces valeurs, les arguments par défaut des Dockerfiles et la dépendance Paper du POM parent, puis reconstruire et requalifier les quatre images du lot.
 
 Velocity publie `game-type` et `game-format` dans son catalogue Redis. Le scoreboard de file du Lobby affiche ainsi le nom localisé du jeu, l'icône du type de file et, lorsqu'il existe, le format. Une ancienne configuration sans `game-type` reste compatible en utilisant `type` comme valeur de repli.
 
@@ -169,7 +169,7 @@ Le fichier `forwarding.secret` contient le marqueur `${CFG_FORWARDING_SECRET}`, 
 
 ## Geyser et Floodgate
 
-Les deux plugins sont installés uniquement sur Velocity. `Dockerfile.velocity` télécharge les artefacts officiels Geyser-Velocity `2.11.3-b1245` et Floodgate-Velocity `2.2.5-b140`, avec URL de build et SHA-256 épinglés. Aucun JAR tiers n'est versionné. Avant une mise à jour, vérifier la prise en charge de Java `26.3` et des versions Bedrock courantes, puis modifier ensemble URL, empreinte, commentaires de configuration, tests et documentation.
+Les deux plugins sont installés uniquement sur Velocity. `Dockerfile.velocity` télécharge les artefacts officiels Geyser-Velocity `2.12.1-b1317` et Floodgate-Velocity `2.2.5-b141`, avec URL de build et SHA-256 épinglés. Aucun JAR tiers n'est versionné. Avant une mise à jour, vérifier la prise en charge de Java `26.3` et des versions Bedrock courantes, puis modifier ensemble URL, empreinte, commentaires de configuration, tests et documentation.
 
 `dockerfiles/configs/Geyser-Velocity/config.yml`, au schéma Geyser `config-version: 7`, écoute sur `0.0.0.0:${CFG_BEDROCK_PORT}`, annonce le même port et impose `auth-type: floodgate`. La connexion directe est conservée pour éviter un second trajet TCP. Les suggestions de commandes sont désactivées côté Geyser et l'échafaudage propre à Bedrock est bloqué pour préserver l'équité SheepWars.
 
@@ -291,7 +291,7 @@ Core et Lobby renomment au démarrage l'ancienne section `guilds` en `clans` ava
 
 ## Fiabilité avant ouverture
 
-Les versions Minecraft 26.3, Java 25 et Maven 3.9.11 constituent l'environnement de référence. Les nouvelles options sont lues au démarrage ; un changement nécessite la recréation du backend ou du proxy concerné.
+Les versions Minecraft 26.3, Java 25 et Maven 3.10.2 constituent l'environnement de référence. Les nouvelles options sont lues au démarrage ; un changement nécessite la recréation du backend ou du proxy concerné.
 
 | Option | Défaut | Validation / effet |
 |---|---|---|
@@ -314,7 +314,7 @@ L'outillage `tools/ops/tropicube_ops.py` requiert Python 3.11 minimum. `TROPICUB
 
 Les services statiques et dynamiques utilisent le pilote Docker `local`, cinq fichiers de 20 Mio au maximum chacun. Ces paramètres n'affectent que les conteneurs recréés. Redis reçoit aussi `REDIS_PASSWORD` dans son environnement afin que l'outil de sauvegarde puisse s'authentifier sans inscrire le mot de passe dans la ligne de commande du client.
 
-Le lot d'infrastructure épingle Redis `8.10.1-alpine`, MySQL `9.7.2`, Adminer `5.5.1`, LibreTranslate `1.9.6` et docker-socket-proxy `0.3` avec leurs digests. Redis Commander utilise désormais l'image maintenue `ghcr.io/joeferner/redis-commander`, également épinglée par digest. Les tags ne sont jamais suffisants seuls : une mise à jour d'image doit actualiser le digest, Compose, la pile d'intégration lorsqu'elle emploie le même service, puis passer sauvegarde, restauration et healthchecks.
+Le lot d'infrastructure épingle Redis `8.10.3-alpine`, MySQL `9.7.4.1`, Adminer `5.5.1`, LibreTranslate `1.9.6` et docker-socket-proxy `0.3` avec leurs digests. Redis Commander utilise désormais l'image maintenue `ghcr.io/joeferner/redis-commander`, également épinglée par digest. Les tags ne sont jamais suffisants seuls : une mise à jour d'image doit actualiser le digest, Compose, la pile d'intégration lorsqu'elle emploie le même service, puis passer sauvegarde, restauration et healthchecks.
 
 ### Poste de développement Windows
 

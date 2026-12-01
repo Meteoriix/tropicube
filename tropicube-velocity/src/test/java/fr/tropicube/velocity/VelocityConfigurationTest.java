@@ -67,13 +67,26 @@ class VelocityConfigurationTest {
 
     @Test
     void bundledPaperTemplatesPinThePrewarmedRuntime() throws IOException {
-        ConfigurationNode config = loadBundledConfig();
-
-        for (String templateId : new String[]{"lobby", "sheepwars"}) {
-            ConfigurationNode environment = config.node("templates", templateId, "environment");
-            assertEquals("PAPER", environment.node("TYPE").getString());
-            assertEquals("26.3", environment.node("VERSION").getString());
-            assertEquals("8", environment.node("PAPER_BUILD").getString());
+        var pin = java.util.regex.Pattern.compile("<paper[.]version>([0-9.]+)[.]build[.]([0-9]+)-[a-z]+</paper[.]version>")
+                .matcher(Files.readString(Path.of("../pom.xml")));
+        assertTrue(pin.find(), "The Paper API must pin a numbered runtime build");
+        String version = pin.group(1);
+        String build = pin.group(2);
+        for (String game : new String[]{"lobby", "sheepwars", "fallenkingdoms"}) {
+            var dockerfile = Files.readAllLines(Path.of("../dockerfiles/Dockerfile." + game));
+            assertTrue(dockerfile.contains("ARG PAPER_VERSION=" + version), game);
+            assertTrue(dockerfile.contains("ARG PAPER_BUILD=" + build), game);
+        }
+        for (ConfigurationNode config : new ConfigurationNode[]{loadBundledConfig(),
+                loadRepositoryConfig("dockerfiles/configs/TropicubeVelocity/config.yml")}) {
+            var templates = config.node("templates").childrenMap();
+            assertFalse(templates.isEmpty());
+            for (var entry : templates.entrySet()) {
+                ConfigurationNode environment = entry.getValue().node("environment");
+                assertEquals("PAPER", environment.node("TYPE").getString(), entry.getKey().toString());
+                assertEquals(version, environment.node("VERSION").getString(), entry.getKey().toString());
+                assertEquals(build, environment.node("PAPER_BUILD").getString(), entry.getKey().toString());
+            }
         }
     }
 

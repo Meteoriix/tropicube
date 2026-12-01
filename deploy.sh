@@ -387,19 +387,9 @@ for name in "${build_names[@]}"; do
 done
 $build_failed && exit 1
 
-step 'Verifying prewarmed Paper runtimes...'
-paper_cache_check='set -eu; test -s "/data/paper-${TROPICUBE_PAPER_VERSION}-${TROPICUBE_PAPER_BUILD}.jar"; test -s "/data/cache/mojang_${TROPICUBE_PAPER_VERSION}.jar"; test -s "/data/versions/${TROPICUBE_PAPER_VERSION}/paper-${TROPICUBE_PAPER_VERSION}.jar"; test -s "/data/bukkit.yml"; test -s "/data/config/paper-world-defaults.yml"'
-for image in "tropicube-lobby:$build_tag" "tropicube-sheepwars:$build_tag" "tropicube-fallenkingdoms:$build_tag"; do
-  docker run --rm --entrypoint /bin/sh "$image" -c "$paper_cache_check" \
-    || fail "Prewarmed Paper runtime is incomplete in $image."
-  ok "$image contains Paper runtime artifacts and offline startup configs."
-done
-
-step 'Verifying Geyser and Floodgate proxy artifacts...'
-proxy_bridge_check='set -eu; echo "306abe38291d24e874c7286e1c04b537ac3ab5e3901b710f56bd242500bedfbf  /opt/tropicube/server/plugins/Geyser-Velocity.jar" | sha256sum -c -; echo "f5867ad79b90d38abcc72755a685428fbcf423b52c9830a39ffed5203de6936a  /opt/tropicube/server/plugins/floodgate-velocity.jar" | sha256sum -c -; test -s /opt/tropicube/server/plugins/Geyser-Velocity/config.yml; test -s /opt/tropicube/server/plugins/floodgate/config.yml'
-docker run --rm --entrypoint /bin/sh "tropicube-velocity:$build_tag" -c "$proxy_bridge_check" \
-  || fail 'Geyser/Floodgate artifacts are incomplete in tropicube-velocity:latest.'
-ok 'Velocity contains the pinned Geyser and Floodgate artifacts.'
+step 'Verifying and recording the candidate image lot...'
+"${python_command[@]}" -B tools/ops/tropicube_ops.py record-candidate "$build_tag" \
+  || fail 'Candidate runtime verification failed.'
 
 if ! $skip_restart; then
   step 'Deploying verified images to the development stack...'

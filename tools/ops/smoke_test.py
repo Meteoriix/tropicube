@@ -27,6 +27,16 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"\d{8}-\d{6}", args.tag): raise ValueError("Expected UTC image lot")
     project = "tropicube-smoke-" + uuid.uuid4().hex[:8]
+    import tropicube_ops as ops
+    candidate = ops.candidate_manifest(args.tag)
+    if candidate.exists():
+        manifest = json.loads(candidate.read_text(encoding="utf-8"))
+        if manifest["images"] != ops.image_ids(args.tag):
+            raise RuntimeError("Candidate images differ from the build manifest")
+        manifest["smoke"] = {"state": "running", "at": time.time()}
+        ops.write_json(candidate, manifest)
+    else:
+        manifest = None
     for name in ("lobby", "sheepwars", "fallenkingdoms", "velocity"):
         command("docker", "image", "inspect", f"tropicube-{name}:{args.tag}", "--format", "{{.Id}}")
     private = ROOT / ".runtime" / "smoke"
@@ -47,7 +57,9 @@ def main():
             if name == "velocity":
                 service["image"] = "tropicube-velocity:" + args.tag
                 service["environment"]["TOTP_MASTER_KEY"] = base64.b64encode(os.urandom(32)).decode()
-        source = (ROOT / "dockerfiles/configs/TropicubeVelocity/config.yml").read_text(encoding="utf-8")
+        source = command("docker", "run", "--rm", "--entrypoint", "cat",
+                         "tropicube-velocity:" + args.tag,
+                         "/opt/tropicube/server/plugins/tropicube-velocity/config.yml") + "\n"
         source = source.replace('network: "tropicube-net"', 'network: "' + project + '-tropicube-net"')
         source = source.replace('container-prefix: "tropicube"', 'container-prefix: "' + project + '"')
         source = source.replace(":latest", ":" + args.tag)
@@ -92,6 +104,24 @@ def main():
             fatal_markers = ("[ERROR]", "Exception:", "java.lang.")
             if any(marker in output for output in backend_logs.values() for marker in fatal_markers):
                 raise RuntimeError("A backend logged an error or exception")
+            targets = {
+                project + "-velocity": "/server/plugins/tropicube-velocity",
+                ready["lobby"]: "/data/plugins/TropicubeCore",
+                ready["sheepwars"]: "/data/plugins/TropicubeCore",
+                ready["fallenkingdoms"]: "/data/plugins/TropicubeCore",
+            }
+            for container, directory in targets.items():
+                token = uuid.uuid4().hex
+                receipt = directory + "/.language-editor-reload-" + token + ".status"
+                command("docker", "exec", container, "rcon-cli", "languageeditorreload " + token)
+                status = command("docker", "exec", container, "sh", "-c",
+                                 'i=0; while [ ! -f "$1" ] && [ "$i" -lt 20 ]; do '
+                                 'i=$((i+1)); sleep 1; done; cat "$1"', "sh", receipt, timeout=25)
+                if status != "ok":
+                    raise RuntimeError("The live language reload was rejected by " + container)
+                command("docker", "exec", container, "rm", "-f", receipt)
+            print("Isolated live language reload acknowledged by Velocity and all Paper backends")
+
             sheepwars = ready["sheepwars"]
             instance_id = command("docker", "inspect", sheepwars, "--format",
                                   '{{index .Config.Labels "fr.tropicube.instance-id"}}')
@@ -130,6 +160,15 @@ def main():
                 time.sleep(2)
             else: raise RuntimeError("Dynamic containers survived proxy shutdown")
             print("Isolated lot shutdown: owned dynamic containers removed")
+            if manifest is not None:
+                manifest["smoke"] = {"state": "passed", "at": time.time(), "runner_revision":
+                                     command("git", "rev-parse", "HEAD")}
+                ops.write_json(candidate, manifest)
+        except Exception:
+            if manifest is not None:
+                manifest["smoke"] = {"state": "failed", "at": time.time()}
+                ops.write_json(candidate, manifest)
+            raise
         finally:
             with logs.open("w", encoding="utf-8") as output:
                 subprocess.run([*compose, "logs", "--no-color"], cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)

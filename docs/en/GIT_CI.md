@@ -37,7 +37,7 @@ Check that no secret, `.env`, password, token, SQL export, forwarding secret, ru
 
 ## Continuous integration
 
-CI must use Java 25 and Maven 3.9.11-compatible tooling. The core verification is:
+CI must use Java 25 and Maven 3.10.2-compatible tooling. The core verification is:
 
 ```powershell
 .\mvnw.cmd clean verify

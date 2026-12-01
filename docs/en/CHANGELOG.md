@@ -6,6 +6,11 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-12-01
 
+- Preserve language drafts across modules, propose translations on demand, validate and save a batch before requesting live reload.
+- Record candidate image IDs and checksums, detect mirror discrepancies and test Redis RDB recovery through an AOF restart.
+- Retry partial ranked transfers and recover the return-to-lobby authorization from a committed match receipt.
+- Update the Maven wrapper, frontend toolchain and the candidate Paper, Velocity, MySQL and Redis versions.
+
 - Reserve a separate server for each ranked batch and acknowledge queue entry after Velocity accepts it.
 - Allow players to return to the lobby before Docker teardown and replay SheepWars rewards after an interruption.
 - Validate YAML before replacement, serialize editor saves, and check Docker resources and Git LFS pointers in CI.

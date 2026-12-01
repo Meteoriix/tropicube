@@ -4,7 +4,7 @@
 
 [Edit and preview languages](docs/en/LANGUAGE_EDITOR.md)
 
-Tropicube is a modular Minecraft 26.3 network available to Java Edition and Bedrock Edition players through Geyser/Floodgate. It is built around Velocity, dynamically created Paper servers, Redis, MySQL, and Docker Compose. The reference development environment is Java 25 with Maven 3.9.11.
+Tropicube is a modular Minecraft 26.3 network available to Java Edition and Bedrock Edition players through Geyser/Floodgate. It is built around Velocity, dynamically created Paper servers, Redis, MySQL, and Docker Compose. The reference development environment is Java 25 with Maven 3.10.2.
 
 The Lobby game selector includes a Beta category for experimental queues, currently Fallen Kingdoms 1v1 and 2v2.
 
@@ -34,7 +34,7 @@ Paper plugins ------|-> MySQL (profiles and statistics)
 ## Requirements
 
 - Java 25;
-- Maven 3.9.11 through the included wrapper;
+- Maven 3.10.2 through the included wrapper;
 - Docker Engine with Compose;
 - public TCP `25565` and UDP `BEDROCK_PORT` (`19132` by default);
 - Git LFS for Minecraft region files;

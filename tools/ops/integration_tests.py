@@ -4,9 +4,58 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
+import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def check_redis_restore(compose):
+    def execute(*args, timeout=30):
+        return subprocess.check_output([*compose, "exec", "-T", "redis", *args],
+                                       cwd=ROOT, timeout=timeout, text=True).strip()
+
+    def source(*args):
+        return execute("env", "REDISCLI_AUTH=integration-only", "redis-cli", *args)
+
+    def restored(*args):
+        return execute("redis-cli", "-p", "6380", *args)
+
+    directory = "/tmp/tropicube-restore"
+    execute("mkdir", directory)
+    source("SET", "integration:restore", "durable")
+    source("SET", "integration:expiry", "temporary", "EX", "180")
+    source("--rdb", directory + "/dump.rdb")
+
+    def start(appendonly):
+        execute("redis-server", "--bind", "127.0.0.1", "--port", "6380", "--daemonize", "yes",
+                "--dir", directory, "--dbfilename", "dump.rdb", "--save", "", "--appendonly", appendonly)
+
+    def verify():
+        assert restored("GET", "integration:restore") == "durable"
+        assert restored("GET", "integration:expiry") == "temporary"
+        assert 0 < int(restored("TTL", "integration:expiry")) <= 180
+
+    start("no")
+    verify()
+    assert restored("CONFIG", "SET", "appendonly", "yes") == "OK"
+    for _ in range(50):
+        info = restored("INFO", "persistence")
+        if all(field in info.splitlines() for field in ("aof_enabled:1", "aof_rewrite_in_progress:0",
+                                                       "aof_rewrite_scheduled:0", "aof_last_bgrewrite_status:ok")):
+            break
+        time.sleep(0.2)
+    else:
+        raise AssertionError("Redis AOF rewrite did not complete")
+    assert restored("SET", "integration:aof-only", "replayed") == "OK"
+    restored("SHUTDOWN", "NOSAVE")
+    # Remove the standalone snapshot so the second startup must read the AOF.
+    execute("rm", directory + "/dump.rdb")
+    start("yes")
+    verify()
+    assert restored("GET", "integration:aof-only") == "replayed"
+    print("Redis RDB restore and AOF restart: keys and expiry preserved")
 
 
 def main():
@@ -35,7 +84,6 @@ def main():
         # Round-trip a real dump in a second disposable schema, using only synthetic data.
         ops.mysql("CREATE TABLE integration_recovery (id INT PRIMARY KEY, balance DECIMAL(19,2)); "
                   "INSERT INTO integration_recovery VALUES (1,123.45);")
-        import tempfile
         with tempfile.TemporaryFile() as dump:
             ops.docker("exec", ops.MYSQL_CONTAINER, "sh", "-c",
                        'export MYSQL_PWD="$MYSQL_PASSWORD"; exec mysqldump -u "$MYSQL_USER" --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF "$MYSQL_DATABASE"', output=dump)
@@ -47,6 +95,7 @@ def main():
                               'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; mysql -uroot --batch --skip-column-names tropicube_restore -e "SELECT balance FROM integration_recovery WHERE id=1"')
         if restored != "123.45": raise AssertionError("Restored monetary value differs")
         print("MySQL dump/import round trip: monetary value preserved")
+        check_redis_restore(compose)
         return 0
     finally:
         subprocess.run([*compose, "down", "--volumes", "--remove-orphans"], cwd=ROOT, check=True)

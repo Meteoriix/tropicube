@@ -3,7 +3,7 @@
 ## Reference environment
 
 - Java 25;
-- Maven 3.9.11 through the repository wrapper;
+- Maven 3.10.2 through the repository wrapper;
 - Minecraft 26.3 with the Paper and Velocity versions declared in the parent POM;
 - UTF-8 and four-space Java indentation;
 - Windows and Linux compatibility.
@@ -98,4 +98,10 @@ For Lobby UI changes, validate Java and Bedrock clients in all four languages: G
 
 ## Docker resources and maps
 
-Maven writes build output to `target/`. After an embedded resource changes, run `node tools/ops/check-repository-resources.mjs --sync` to update its Docker mirror explicitly, then review the diff. Without arguments the command checks parity and Git LFS pointers. Velocity, Lobby and SheepWars main configurations have intentional Docker overrides listed in the script.
+Maven writes build output to `target/`. After an embedded resource changes, run `node tools/ops/check-repository-resources.mjs --sync tropicube-core:languages/fr.yml` to update its Docker mirror explicitly, then review the diff. Without arguments the command checks parity and Git LFS pointers. Velocity, Lobby and SheepWars main configurations have intentional Docker overrides listed in the script.
+
+## Choosing checks
+
+For text changes, run the common validation and Docker mirror checks, then verify affected screens in-game if their presentation or live refresh changes. For code, run focused Wrapper tests and the whole reactor for shared contracts. For infrastructure, verify the native launchers, Compose, disposable database and cache integration, and the isolated image lot. Rehearse restore when changing data formats or persistence images.
+
+Before implementing a minigame design, read the full design, inspect the existing games and record which parts are reusable, shared, game-specific or new. Keep rules and sessions in the game module, then integrate proxy routing, Docker, localization and deployment.

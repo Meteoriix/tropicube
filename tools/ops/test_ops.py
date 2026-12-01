@@ -100,6 +100,11 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(("lobby", "sheepwars", "fallenkingdoms", "velocity"), ops.IMAGES)
         self.assertEqual(("mysql", "redis", "docker-proxy"), ops.STATIC_SERVICES)
 
+    def test_captures_only_the_deployed_velocity_runtime_selectors(self):
+        with patch.object(ops, "docker", return_value="VELOCITY_VERSION=4.2.0\n"):
+            self.assertEqual({"VELOCITY_VERSION": "4.2.0", "VELOCITY_BUILD_ID": ""},
+                             ops.deployed_velocity_runtime())
+
     def test_rollback_requires_a_complete_previous_image_set(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(ops, "state_dir", return_value=Path(temporary)):
             releases = Path(temporary) / "releases"
@@ -108,12 +113,29 @@ class OperationsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ops.rollback("20260917-120000")
 
+    def test_rollback_refuses_unrelated_live_tags_even_after_an_interrupted_activation(self):
+        tag = "20260917-120000"
+        target = {name: "sha256:candidate-" + name for name in ops.IMAGES}
+        previous = {name: "sha256:previous-" + name for name in ops.IMAGES}
+        live = dict(target, velocity="sha256:unrelated")
+        with tempfile.TemporaryDirectory() as temporary, patch.object(ops, "state_dir", return_value=Path(temporary)), \
+                patch.object(ops, "image_ids", return_value=live), patch.object(ops, "docker") as docker:
+            ops.write_json(Path(temporary) / "releases" / (tag + ".json"), {
+                "state": "failed_after_tags", "images": target, "previous": previous,
+                "static_previous": {name: "sha256:previous-" + name for name in ops.STATIC_SERVICES},
+            })
+            with self.assertRaisesRegex(ValueError, "do not belong"):
+                ops.rollback(tag)
+            docker.assert_not_called()
+
     def test_rollback_refuses_to_retag_while_dynamic_backends_remain(self):
         calls = []
         responses = iter(("velocity", "dynamic-backend"))
 
         def docker(*args, **kwargs):
             calls.append(args)
+            if args[:2] == ("image", "inspect"):
+                return "sha256:candidate"
             if args[0] == "ps":
                 return next(responses)
             return ""
@@ -124,12 +146,18 @@ class OperationsTest(unittest.TestCase):
             releases = Path(temporary) / "releases"
             releases.mkdir()
             manifest = {
+                "images": {name: "sha256:candidate" for name in ops.IMAGES},
+                "state": "active",
+                "velocity_previous": {"VELOCITY_VERSION": "4.2.0", "VELOCITY_BUILD_ID": ""},
                 "previous": {name: "sha256:" + name for name in ops.IMAGES},
                 "static_previous": {name: "sha256:" + name for name in ops.STATIC_SERVICES},
             }
             ops.write_json(releases / "20260917-120000.json", manifest)
             with self.assertRaisesRegex(RuntimeError, "Dynamic backends"):
                 ops.rollback("20260917-120000")
+            failed = json.loads((releases / "20260917-120000.json").read_text())
+            self.assertEqual("rollback_failed", failed["state"])
+            self.assertEqual("rollback_drain", failed["phase"])
         self.assertFalse(any(call[0] == "tag" for call in calls))
 
     def test_unconfirmed_maintenance_records_failure_before_retagging(self):

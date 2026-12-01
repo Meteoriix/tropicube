@@ -9,7 +9,7 @@ Le dépôt contient désormais :
 - `.gitignore`, qui exclut les secrets, sorties Maven, logs, fichiers d'IDE et artefacts Docker ;
 - `.gitattributes`, qui stabilise les fins de ligne entre Windows et Linux ;
 - `.editorconfig`, qui harmonise encodage et indentation dans les IDE ;
-- `mvnw` et `mvnw.cmd`, qui utilisent Maven 3.9.11 sans installation globale ;
+- `mvnw` et `mvnw.cmd`, qui utilisent Maven 3.10.2 sans installation globale ;
 - `.github/workflows/ci.yml`, qui valide chaque pull request et chaque push sur `main` ;
 - `.github/dependabot.yml`, qui recherche automatiquement les mises à jour Maven et GitHub Actions ;
 - `.github/pull_request_template.md`, qui fournit la liste des vérifications attendues ;

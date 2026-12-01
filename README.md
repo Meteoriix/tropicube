@@ -77,7 +77,7 @@ Linux :
 bash ./mvnw clean verify
 ```
 
-Le wrapper télécharge Maven 3.9.11 si nécessaire. Le parent Maven impose Java `[25, 26)`, Maven 3.9+ et la convergence des dépendances. La phase `verify` exécute les tests et produit les rapports de couverture JaCoCo sous `target/site/jacoco/`. Les JAR déployables sont les artefacts ombrés `*-all.jar`; les scripts les localisent, contrôlent leur fraîcheur et vérifient chaque copie avant de construire les images.
+Le wrapper télécharge Maven 3.10.2 si nécessaire. Le parent Maven impose Java `[25, 26)`, Maven 3.9+ et la convergence des dépendances. La phase `verify` exécute les tests et produit les rapports de couverture JaCoCo sous `target/site/jacoco/`. Les JAR déployables sont les artefacts ombrés `*-all.jar`; les scripts les localisent, contrôlent leur fraîcheur et vérifient chaque copie avant de construire les images.
 
 La CI GitHub Actions reproduit ces contrôles sous Linux, valide Docker Compose, les scripts Windows/Linux et le site documentaire. Dependabot surveille les dépendances Maven et les actions GitHub. Le processus complet est décrit dans [le guide de développement](docs/DEVELOPMENT.md).
 

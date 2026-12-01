@@ -422,19 +422,15 @@ foreach ($r in $results) {
 }
 if ($anyFailed) { exit 1 }
 
-Step "Verifying prewarmed Paper runtimes..."
-$paperCacheCheck = 'set -eu; test -s "/data/paper-${TROPICUBE_PAPER_VERSION}-${TROPICUBE_PAPER_BUILD}.jar"; test -s "/data/cache/mojang_${TROPICUBE_PAPER_VERSION}.jar"; test -s "/data/versions/${TROPICUBE_PAPER_VERSION}/paper-${TROPICUBE_PAPER_VERSION}.jar"; test -s "/data/bukkit.yml"; test -s "/data/config/paper-world-defaults.yml"'
-foreach ($image in @("tropicube-lobby:$buildTag", "tropicube-sheepwars:$buildTag", "tropicube-fallenkingdoms:$buildTag")) {
-    & docker run --rm --entrypoint /bin/sh $image -c $paperCacheCheck
-    if ($LASTEXITCODE -ne 0) { Fail "Prewarmed Paper runtime is incomplete in $image." }
-    Ok "$image contains Paper runtime artifacts and offline startup configs."
+Step "Verifying and recording the candidate image lot..."
+if (Get-Command python -ErrorAction SilentlyContinue) {
+    & python -B tools/ops/tropicube_ops.py record-candidate $buildTag
+} elseif (Get-Command py -ErrorAction SilentlyContinue) {
+    & py -3 -B tools/ops/tropicube_ops.py record-candidate $buildTag
+} else {
+    Fail "Python 3.11+ is required to verify the candidate image lot."
 }
-
-Step "Verifying Geyser and Floodgate proxy artifacts..."
-$proxyBridgeCheck = 'set -eu; echo "306abe38291d24e874c7286e1c04b537ac3ab5e3901b710f56bd242500bedfbf  /opt/tropicube/server/plugins/Geyser-Velocity.jar" | sha256sum -c -; echo "f5867ad79b90d38abcc72755a685428fbcf423b52c9830a39ffed5203de6936a  /opt/tropicube/server/plugins/floodgate-velocity.jar" | sha256sum -c -; test -s /opt/tropicube/server/plugins/Geyser-Velocity/config.yml; test -s /opt/tropicube/server/plugins/floodgate/config.yml'
-& docker run --rm --entrypoint /bin/sh "tropicube-velocity:$buildTag" -c $proxyBridgeCheck
-if ($LASTEXITCODE -ne 0) { Fail "Geyser/Floodgate artifacts are incomplete in tropicube-velocity:latest." }
-Ok "Velocity contains the pinned Geyser and Floodgate artifacts."
+if ($LASTEXITCODE -ne 0) { Fail "Candidate runtime verification failed." }
 
 if (-not $SkipRestart) {
     Step "Deploying verified images to the development stack..."

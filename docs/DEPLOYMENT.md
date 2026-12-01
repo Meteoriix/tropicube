@@ -12,7 +12,7 @@ Le profil Compose facultatif `language-editor` démarre LibreTranslate sur local
 
 - machine x86-64 ou ARM64 supportée par les images utilisées ;
 - Java JDK 25 sur le `PATH` ;
-- Maven Wrapper épinglé à 3.9.11 ;
+- Maven Wrapper épinglé à 3.10.2 ;
 - Docker Engine récent et daemon démarré ;
 - plugin Docker Compose v2 (`docker compose`, pas l'ancien binaire `docker-compose`) ;
 - ports hôte `25565/tcp`, `${BEDROCK_PORT:-19132}/udp`, `3306`, `6379`, et éventuellement `8080`/`8081`, disponibles ;
@@ -418,3 +418,7 @@ Livrer Core et Lobby ensemble après `mvnw verify`. V009 crée les tables de cos
 Livrer Core, Lobby, Velocity et les deux jeux ensemble. V015 est additive et préserve les historiques existants. Avant la production, vérifier sur une pile isolée deux lots classés complets, une reconnexion, une panne SQL à la fin de partie et le nettoyage du conteneur et du volume après rétablissement. Tester le chargement de Fallen Kingdoms. Les 13 fichiers historiques vides sous `entities` et `poi` sont acceptés par le contrôle de dépôt, qui exige un pointeur Git LFS pour chaque région non vide.
 
 Le manifeste d'activation indique la phase et la classe de l'erreur. En cas de `failed_before_tags`, corriger la cause et réessayer avec le même lot et les mêmes tags actifs. Après `changing_tags` ou `failed_after_tags`, vérifier la compatibilité des données et utiliser le rollback. Avant le remplacement, l'outil vérifie que Velocity a persisté la maintenance correspondant au lot et que le délai de drain est écoulé.
+
+### Qualification du lot candidat
+
+Construire avec `-OnlyImages -SkipRestart` sous Windows ou `--only-images --skip-restart` sous Linux. Python 3.11+ vérifie le cache Paper et les empreintes des passerelles, puis écrit le manifeste du lot sous `candidates/` dans le répertoire d’état ops. Exécuter `python -B tools/ops/smoke_test.py <lot>` sur la pile isolée et `python -B tools/ops/integration_tests.py` pour la restauration MySQL et le redémarrage Redis RDB/AOF. Conserver les identifiants des images précédentes et les sauvegardes pour le rollback. Le manifeste relève aussi les paramètres de téléchargement du proxy actif pour restaurer le même binaire Velocity. Pour un ancien lot, retrouver ces paramètres dans sa configuration avant le rollback. Le lot candidat utilise Minecraft 26.3, Paper 273, Velocity 4.3.1 build 45, Geyser 2.12.1 build 1317, Floodgate 2.2.5 build 141, MySQL 9.7.4.1 et Redis 8.10.3. Vérifier les connexions Java et Bedrock et les transitions de partie avant toute activation en production.

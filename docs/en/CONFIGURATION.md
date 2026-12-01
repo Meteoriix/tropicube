@@ -51,7 +51,7 @@ Velocity also accepts the following operational settings:
 
 ## Geyser and Floodgate
 
-Both plugins run on Velocity only. `Dockerfile.velocity` downloads the official Geyser-Velocity `2.11.3-b1245` and Floodgate-Velocity `2.2.5-b140` artifacts from pinned build URLs and verifies pinned SHA-256 values. Third-party JARs stay out of Git. Before upgrading, verify Java `26.3` and current Bedrock support, then update the URLs, hashes, configuration comments, tests, and documentation together.
+Both plugins run on Velocity only. `Dockerfile.velocity` downloads the official Geyser-Velocity `2.12.1-b1317` and Floodgate-Velocity `2.2.5-b141` artifacts from pinned build URLs and verifies pinned SHA-256 values. Third-party JARs stay out of Git. Before upgrading, verify Java `26.3` and current Bedrock support, then update the URLs, hashes, configuration comments, tests, and documentation together.
 
 `dockerfiles/configs/Geyser-Velocity/config.yml` uses Geyser schema `config-version: 7`, listens on `0.0.0.0:${CFG_BEDROCK_PORT}`, advertises the same UDP port, and requires Floodgate authentication. Direct connection remains enabled. Command suggestions are disabled and Bedrock scaffolding is blocked for SheepWars parity.
 
@@ -123,7 +123,7 @@ Both the embedded and Docker profiles keep one Lobby instance at startup. SheepW
 
 Operations need Python 3.11+, Restic and SSH. Configure `RESTIC_REPOSITORY` as an off-host `sftp:` repository, `RESTIC_PASSWORD_FILE`, and optionally `TROPICUBE_OPS_STATE` (default `.runtime/ops`; systemd uses `/var/lib/tropicube-ops`). Keep recovery credentials outside Git and outside this host. Static and dynamic containers use Docker local logging with five 20 MiB files.
 
-The infrastructure lot pins Redis `8.10.1-alpine`, MySQL `9.7.2`, Adminer `5.5.1`, LibreTranslate `1.9.6`, and docker-socket-proxy `0.3` by digest. Redis Commander now uses the maintained `ghcr.io/joeferner/redis-commander` image, also pinned by digest. Updating an image requires refreshing its digest, matching integration services, backup/restore validation, and health checks.
+The infrastructure lot pins Redis `8.10.3-alpine`, MySQL `9.7.4.1`, Adminer `5.5.1`, LibreTranslate `1.9.6`, and docker-socket-proxy `0.3` by digest. Redis Commander now uses the maintained `ghcr.io/joeferner/redis-commander` image, also pinned by digest. Updating an image requires refreshing its digest, matching integration services, backup/restore validation, and health checks.
 ## Fallen Kingdoms
 
 `dockerfiles/configs/TropicubeFallenKingdoms/config.yml` declares the `cactus` map. Its playable region is `(-947, 0, -898)` to `(-468, 150, -433)`. The five bases, hearts, and spawns are configured for blue, red, green, yellow, and orange kingdoms. Its 490-block initial border is centered at `(-702, -653)`, covering the maximum 245-block distance from the center to the declared playable region. Sudden death still ends with a 50-block border.

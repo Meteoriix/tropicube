@@ -50,7 +50,7 @@ git status --short
 git lfs status</code></pre></div>
 <p>Check that no secret, <code>.env</code>, password, token, SQL export, forwarding secret, runtime player data, generated cache, or local third-party JAR is included.</p>
 <h2 id="continuous-integration">Continuous integration<a class="heading-anchor" href="#continuous-integration" aria-label="Link to this section">#</a></h2>
-<p>CI must use Java 25 and Maven 3.9.11-compatible tooling. The core verification is:</p>
+<p>CI must use Java 25 and Maven 3.10.2-compatible tooling. The core verification is:</p>
 <div class="code-block"><span class="code-language">powershell</span><pre class=""><code>.\mvnw.cmd clean verify
 node docs-site/build.mjs
 node docs-site/validate.mjs

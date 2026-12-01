@@ -8,7 +8,7 @@ Migration V008 permanently removes `tropicube_permissions` and the former grade 
 
 The optional `language-editor` Compose profile starts LibreTranslate on localhost and keeps its models in `libretranslate-models`. It is not required by the Minecraft network and must not be exposed publicly.
 
-The repository supports Windows through `deploy.ps1` and Linux through `deploy.sh`. Both paths build the same Maven reactor, redistribute plugin artifacts, validate Docker inputs, and rebuild the selected images. Java 25, Maven 3.9.11, Docker Compose, Git LFS, and Node.js are required. The host must expose `25565/tcp` for Java and `BEDROCK_PORT` (`19132` by default) over UDP for Bedrock.
+The repository supports Windows through `deploy.ps1` and Linux through `deploy.sh`. Both paths build the same Maven reactor, redistribute plugin artifacts, validate Docker inputs, and rebuild the selected images. Java 25, Maven 3.10.2, Docker Compose, Git LFS, and Node.js are required. The host must expose `25565/tcp` for Java and `BEDROCK_PORT` (`19132` by default) over UDP for Bedrock.
 
 ## Initial setup
 
@@ -158,3 +158,7 @@ Restore first on an isolated host with fresh data volumes. Restore the encrypted
 Deploy Core, Lobby, Velocity and both games together. V015 is additive and preserves existing history. On an isolated stack, check two full ranked batches, reconnect, a SQL outage at match completion, and Docker container and volume cleanup after recovery. Check Fallen Kingdoms world loading. The repository check allows 13 historical empty entity and POI files and requires Git LFS pointers for nonempty regions.
 
 The release manifest records the failed phase and error class. After `failed_before_tags`, fix the cause and retry the same lot with the same live tags. After `changing_tags` or `failed_after_tags`, check data compatibility before rolling back. Before replacement, the tool checks that Velocity persisted maintenance for this lot and that the drain deadline passed.
+
+### Candidate qualification
+
+Build with `-OnlyImages -SkipRestart` on Windows or `--only-images --skip-restart` on Linux. Python 3.11+ verifies the Paper cache and bridge checksums and writes the candidate manifest under `candidates/` in the operations state directory. Run `python -B tools/ops/smoke_test.py <lot>` in an isolated stack and `python -B tools/ops/integration_tests.py` for the MySQL restore and Redis RDB/AOF restart. Preserve the previous image IDs and backups for rollback. A release manifest also records the running proxy’s runtime selectors, so rollback can restore the same Velocity binary. For a legacy release, recover these selectors from its configuration before rollback. The candidate uses Minecraft 26.3, Paper 273, Velocity 4.3.1 build 45, Geyser 2.12.1 build 1317, Floodgate 2.2.5 build 141, MySQL 9.7.4.1 and Redis 8.10.3. Check Java and Bedrock login and game transitions before activating production.
