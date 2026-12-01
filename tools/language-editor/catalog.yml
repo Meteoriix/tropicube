@@ -1,8 +1,9 @@
 version: 2
-
-# Ces chaînes sont conservées exactement, avec leur casse, dans toutes les traductions automatiques.
-protectedTerms: []
-
+protectedTerms:
+  - TROPICUBE
+  - FALLEN KINGDOMS
+  - Tropicube
+  - Fallen Kingdoms
 glossary:
   Tropicube:
     en: Tropicube
@@ -16,6 +17,4 @@ glossary:
     en: TropiCoin
     de: TropiCoin
     es: TropiCoin
-
-# Les contextes et exemples ne sont ajoutés que lorsqu'une inférence doit être corrigée.
 entries: {}
