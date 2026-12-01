@@ -62,7 +62,16 @@ def main():
         logs = private / (project + ".log")
         backend_logs = {}
         try:
-            command(*compose, "up", "-d", "--wait", "--wait-timeout", "180", timeout=240)
+            command(*compose, "up", "-d", timeout=300)
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                try:
+                    command("docker", "exec", project + "-velocity", "rcon-cli", "tropi", "list", timeout=10)
+                    break
+                except (RuntimeError, subprocess.TimeoutExpired):
+                    time.sleep(3)
+            else:
+                raise RuntimeError("Velocity did not become ready through RCON")
             command("docker", "exec", project + "-velocity", "rcon-cli", "tropi", "start", "sheepwars")
             command("docker", "exec", project + "-velocity", "rcon-cli", "tropi", "start", "fallenkingdoms")
             deadline = time.monotonic() + 240
