@@ -4,10 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +33,9 @@ final class UiFiles {
                 Path mirror = mirror(module.getFileName().toString(), path.getFileName().toString());
                 result.add(new UiSnapshot(module.getFileName().toString() + ":" + path.getFileName(),
                         module.getFileName().toString(), path.getFileName().toString().replace(".yml", ""),
-                        relative(path), mirror == null ? null : relative(mirror), content, hash(content)));
+                        relative(path), mirror == null ? null : relative(mirror), content,
+                        mirror == null ? LanguageFiles.hash(content) : LanguageFiles.hash(LanguageFiles.hash(content)
+                                + ":" + (Files.exists(mirror) ? LanguageFiles.hash(Files.readString(mirror)) : ""))));
             }
         }
         return result;
@@ -92,6 +91,15 @@ final class UiFiles {
     }
 
     Map<String, UiSnapshot> apply(Map<String, String> expectedHashes, Map<String, String> documents) throws IOException {
+        EditorFileChanges changes = new EditorFileChanges(repository);
+        prepare(expectedHashes, documents, changes);
+        changes.commit();
+        return readAll().stream().collect(LinkedHashMap::new,
+                (map, value) -> map.put(value.id(), value), Map::putAll);
+    }
+
+    void prepare(Map<String, String> expectedHashes, Map<String, String> documents,
+                 EditorFileChanges changes) throws IOException {
         Map<String, UiSnapshot> snapshots = readAll().stream()
                 .collect(LinkedHashMap::new, (map, value) -> map.put(value.id(), value), Map::putAll);
         for (Map.Entry<String, String> entry : documents.entrySet()) {
@@ -99,38 +107,10 @@ final class UiFiles {
             if (snapshot == null) throw new IllegalArgumentException("Manifeste inconnu : " + entry.getKey());
             List<String> errors = validate(snapshot.type(), entry.getValue());
             if (!errors.isEmpty()) throw new IllegalArgumentException(snapshot.id() + " : " + errors);
-            if (!snapshot.hash().equals(expectedHashes.get(entry.getKey()))) {
-                throw new IllegalStateException(snapshot.sourcePath() + " a été modifié depuis son ouverture");
-            }
+            changes.expect(snapshot.sourcePath(), expectedHashes.get(entry.getKey()), snapshot.hash());
+            changes.add(resolve(snapshot.sourcePath()), entry.getValue());
+            if (snapshot.mirrorPath() != null) changes.add(resolve(snapshot.mirrorPath()), entry.getValue());
         }
-        Map<Path, byte[]> originals = new LinkedHashMap<>();
-        try {
-            for (Map.Entry<String, String> entry : documents.entrySet()) {
-                UiSnapshot snapshot = snapshots.get(entry.getKey());
-                for (String targetName : new String[] {snapshot.sourcePath(), snapshot.mirrorPath()}) {
-                    if (targetName == null) continue;
-                    Path target = resolve(targetName);
-                    Files.createDirectories(target.getParent());
-                    originals.put(target, Files.exists(target) ? Files.readAllBytes(target) : null);
-                    Path temporary = Files.createTempFile(target.getParent(), ".ui-editor-", ".tmp");
-                    try {
-                        String normalized = normalize(entry.getValue());
-                        Files.writeString(temporary, normalized, StandardCharsets.UTF_8);
-                        Files.move(temporary, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    } finally {
-                        Files.deleteIfExists(temporary);
-                    }
-                }
-            }
-        } catch (IOException failure) {
-            for (Map.Entry<Path, byte[]> original : originals.entrySet()) {
-                if (original.getValue() == null) Files.deleteIfExists(original.getKey());
-                else Files.write(original.getKey(), original.getValue());
-            }
-            throw failure;
-        }
-        return readAll().stream().collect(LinkedHashMap::new,
-                (map, value) -> map.put(value.id(), value), Map::putAll);
     }
 
     private static void validateScoreboards(Map<?, ?> scoreboards, List<String> errors) {
@@ -234,20 +214,6 @@ final class UiFiles {
 
     private String relative(Path path) {
         return repository.relativize(path.toAbsolutePath().normalize()).toString().replace('\\', '/');
-    }
-
-    private static String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-    }
-
-    private static String normalize(String value) {
-        String normalized = value.replace("\r\n", "\n").replace('\r', '\n');
-        return normalized.endsWith("\n") ? normalized : normalized + "\n";
     }
 
     record UiSnapshot(String id, String module, String type, String sourcePath, String mirrorPath,

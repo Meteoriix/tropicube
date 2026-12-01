@@ -46,7 +46,7 @@ function Build-Editor {
     }
     npm --prefix $frontend run build
     if ($LASTEXITCODE -ne 0) { throw 'Échec de la compilation du frontend.' }
-    & (Join-Path $repoRoot 'mvnw.cmd') -q -f (Join-Path $backend 'pom.xml') package
+    & (Join-Path $repoRoot 'mvnw.cmd') -q -f (Join-Path $repoRoot 'pom.xml') -pl :tropicube-language-editor -am package
     if ($LASTEXITCODE -ne 0) { throw 'Échec de la compilation du backend.' }
 }
 

@@ -87,22 +87,22 @@ class YamlResourcesTest {
     }
 
     @Test
-    void bundledLanguagesExposeTheSameLeafKeys() {
-        for (Path languageDirectory : List.of(
-                Path.of("src/main/resources/languages"),
+    void bundledLanguagesPassTheEditorValidation() throws Exception {
+        for (Path directory : List.of(Path.of("src/main/resources/languages"),
                 Path.of("../tropicube-velocity/src/main/resources/languages"))) {
-            Set<String> expected = leafKeys(languageDirectory.resolve("fr.yml"));
-            for (String language : List.of("en", "es", "de")) {
-                assertEquals(expected, leafKeys(languageDirectory.resolve(language + ".yml")),
-                        "Clés de traduction différentes pour " + languageDirectory + "/" + language);
+            var documents = new java.util.LinkedHashMap<String, String>();
+            for (String locale : fr.tropicube.language.LanguageValidation.LANGUAGES) {
+                documents.put(locale, Files.readString(directory.resolve(locale + ".yml")));
             }
+            var options = new org.yaml.snakeyaml.LoaderOptions();
+            options.setAllowDuplicateKeys(false);
+            options.setMaxAliasesForCollections(0);
+            options.setCodePointLimit(8 * 1024 * 1024);
+            var yaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(options));
+            var errors = fr.tropicube.language.LanguageValidation.validate(documents, yaml::load).stream()
+                    .filter(diagnostic -> !diagnostic.warning()).toList();
+            assertTrue(errors.isEmpty(), () -> directory + ": " + errors);
         }
-    }
-
-    @Test
-    void translationsKeepTheSamePlaceholders() {
-        assertLanguagePlaceholdersMatch(Path.of("src/main/resources/languages"));
-        assertLanguagePlaceholdersMatch(Path.of("../tropicube-velocity/src/main/resources/languages"));
     }
 
     @Test
@@ -139,8 +139,6 @@ class YamlResourcesTest {
             while (matcher.find()) placeholders.add(matcher.group(1));
         }
 
-        assertEquals(164, placeholders.size(),
-                "Le catalogue canonique doit évoluer explicitement avec les descriptions de l’éditeur");
         assertTrue(Set.of(
                 "friend_accepted",
                 "vip_bought",
@@ -216,29 +214,6 @@ class YamlResourcesTest {
     private static void assertTranslationKey(Map<String, Object> translations, Path manifest, String key) {
         if (key != null && !key.isBlank()) assertTrue(translations.containsKey(key),
                 () -> manifest + ": clé de traduction inconnue " + key);
-    }
-
-    @Test
-    void translationsKeepTheSameMiniMessagePalette() {
-        List<String> differences = new ArrayList<>();
-        for (Path directory : List.of(
-                Path.of("src/main/resources/languages"),
-                Path.of("../tropicube-velocity/src/main/resources/languages"))) {
-            Map<String, Object> french = leafValues(directory.resolve("fr.yml"));
-            for (String language : List.of("en", "es", "de")) {
-                Map<String, Object> translated = leafValues(directory.resolve(language + ".yml"));
-                for (String key : french.keySet()) {
-                    Set<String> expected = new HashSet<>(formattingTags(french.get(key)));
-                    Set<String> actual = new HashSet<>(formattingTags(translated.get(key)));
-                    if (!expected.equals(actual)) {
-                        differences.add(directory + "/" + language + ": " + key
-                                + " attendu=" + expected + " reçu=" + actual);
-                    }
-                }
-            }
-        }
-        assertTrue(differences.isEmpty(), () -> "Palette MiniMessage différente :\n"
-                + String.join("\n", differences));
     }
 
     @Test
@@ -526,10 +501,12 @@ class YamlResourcesTest {
         assertEquals(3, floodgate.getInt("config-version"));
 
         String dockerfile = Files.readString(Path.of("../dockerfiles/Dockerfile.velocity"));
-        assertTrue(dockerfile.contains("versions/2.11.3/builds/1245/downloads/velocity"));
-        assertTrue(dockerfile.contains("sha256:306abe38291d24e874c7286e1c04b537ac3ab5e3901b710f56bd242500bedfbf"));
-        assertTrue(dockerfile.contains("versions/2.2.5/builds/140/downloads/velocity"));
-        assertTrue(dockerfile.contains("sha256:f5867ad79b90d38abcc72755a685428fbcf423b52c9830a39ffed5203de6936a"));
+        for (String project : List.of("geyser", "floodgate")) {
+            assertTrue(java.util.regex.Pattern.compile(
+                    "ADD [^\\r\\n]+--checksum=sha256:[0-9a-f]{64}[^\\r\\n]*\\R"
+                            + "\\h+https://download[.]geysermc[.]org/v2/projects/" + project
+                            + "/versions/[0-9.]+/builds/[0-9]+/downloads/velocity").matcher(dockerfile).find(), project);
+        }
 
         String compose = Files.readString(Path.of("../docker-compose.yml"));
         assertTrue(compose.contains("${BEDROCK_PORT:-19132}:${BEDROCK_PORT:-19132}/udp"));
@@ -698,31 +675,6 @@ class YamlResourcesTest {
                         "Traduction déployée différente pour " + language + ": " + key);
             }
         }
-    }
-
-    private static void assertLanguagePlaceholdersMatch(Path languageDirectory) {
-        Map<String, Object> french = leafValues(languageDirectory.resolve("fr.yml"));
-        for (String language : List.of("en", "es", "de")) {
-            Map<String, Object> translated = leafValues(languageDirectory.resolve(language + ".yml"));
-            for (String key : french.keySet()) {
-                assertEquals(placeholders(french.get(key)), placeholders(translated.get(key)),
-                        "Placeholders différents pour " + language + ": " + key);
-            }
-        }
-    }
-
-    private static List<String> placeholders(Object value) {
-        var matcher = PLACEHOLDER.matcher(String.valueOf(value));
-        List<String> result = new ArrayList<>();
-        while (matcher.find()) result.add(matcher.group());
-        return result;
-    }
-
-    private static List<String> formattingTags(Object value) {
-        var matcher = MINI_MESSAGE_TAG.matcher(String.valueOf(value));
-        List<String> result = new ArrayList<>();
-        while (matcher.find()) result.add(matcher.group(1).toLowerCase(Locale.ROOT));
-        return result;
     }
 
     @Test

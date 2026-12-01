@@ -7,7 +7,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -40,110 +40,101 @@ final class LiveLanguageDeployment {
     }
 
     LiveResult deploy(LanguageFiles.LanguageSet set) {
-        Target target = Target.forSet(set.id());
-        if (target == null) {
-            return new LiveResult(false, 0, List.of(),
-                    List.of("Le module " + set.id() + " ne possède pas de cible de jeu live"));
-        }
+        return deploy(List.of(set), List.of(), Set.of());
+    }
+
+    /** Stages the complete revision on each target before requesting one server reload. */
+    LiveResult deploy(List<LanguageFiles.LanguageSet> sets, List<UiFiles.UiSnapshot> manifests, Set<String> only) {
         LiveStatus status = status();
         if (!status.available()) return new LiveResult(false, 0, List.of(), List.of(status.message()));
 
-        CommandResult listed = run(target.listCommand(dockerCommand));
-        if (!listed.success()) {
-            return new LiveResult(true, 0, List.of(),
-                    List.of("Impossible de lister les conteneurs : " + listed.summary()));
-        }
-
-        List<String> containers = listed.output().lines().map(String::trim)
-                .filter(name -> !name.isEmpty()).distinct().toList();
-        if (containers.isEmpty()) {
-            return new LiveResult(true, 0, List.of(), List.of("Aucun conteneur actif pour " + set.id()));
-        }
-
-        Path sourceDirectory = resolve(set.sourceDirectory());
-        List<String> updated = new ArrayList<>();
-        List<String> errors = new ArrayList<>();
-        for (String container : containers) {
-            try {
-                synchronize(container, sourceDirectory, target);
-                updated.add(container);
-            } catch (IllegalStateException failure) {
-                errors.add(container + " : " + failure.getMessage());
+        var staged = new java.util.LinkedHashMap<Target, List<DeploymentFile>>();
+        for (var set : sets) {
+            Target target = Target.forSet(set.id());
+            if (target == null) throw new IllegalArgumentException("Module de langues non déployable : " + set.id());
+            var targetFiles = staged.computeIfAbsent(target, ignored -> new ArrayList<>());
+            for (String language : LanguageFiles.LANGUAGES) {
+                String filename = language + ".yml";
+                targetFiles.add(new DeploymentFile(resolve(set.sourceDirectory()).resolve(filename),
+                        target.directory(), filename));
             }
         }
-        return new LiveResult(true, updated.size(), List.copyOf(updated), List.copyOf(errors));
-    }
+        for (var manifest : manifests) {
+            String directory = switch (manifest.module()) {
+                case "tropicube-core" -> "/data/plugins/TropicubeCore";
+                case "tropicube-lobby" -> "/data/plugins/TropicubeLobby";
+                case "tropicube-sheepwars" -> "/data/plugins/TropicubeSheepwars";
+                case "tropicube-fallenkingdoms" -> "/data/plugins/TropicubeFallenKingdoms";
+                default -> throw new IllegalArgumentException("Module UI non déployable : " + manifest.module());
+            };
+            staged.computeIfAbsent(Target.forSet("tropicube-core"), ignored -> new ArrayList<>())
+                    .add(new DeploymentFile(resolve(manifest.sourcePath()), directory, manifest.type() + ".yml"));
+        }
 
-    /** Installs all UI manifests on active Paper instances and triggers one coherent reload. */
-    LiveResult deployUi(Iterable<UiFiles.UiSnapshot> snapshots) {
-        LiveStatus status = status();
-        if (!status.available()) return new LiveResult(false, 0, List.of(), List.of(status.message()));
-        Target paper = Target.forSet("tropicube-core");
-        CommandResult listed = run(paper.listCommand(dockerCommand));
-        if (!listed.success()) return new LiveResult(true, 0, List.of(),
-                List.of("Impossible de lister les conteneurs : " + listed.summary()));
-        List<String> containers = listed.output().lines().map(String::trim)
-                .filter(name -> !name.isEmpty()).distinct().toList();
         List<String> updated = new ArrayList<>();
         List<String> errors = new ArrayList<>();
-        for (String container : containers) {
-            String token = UUID.randomUUID().toString().replace("-", "");
-            List<String> temporaryFiles = new ArrayList<>();
-            String completionFile = paper.completionFile(token);
-            try {
-                remove(container, completionFile);
-                for (UiFiles.UiSnapshot snapshot : snapshots) {
-                    String temporary = "/tmp/tropicube-ui-" + token + "-" + snapshot.module()
-                            + "-" + snapshot.type() + ".yml";
-                    temporaryFiles.add(temporary);
-                    requireSuccess(run(List.of(dockerCommand, "cp", resolve(snapshot.sourcePath()).toString(),
-                            container + ":" + temporary)), "copie de " + snapshot.id());
-                    String pluginDirectory = switch (snapshot.module()) {
-                        case "tropicube-core" -> "/data/plugins/TropicubeCore";
-                        case "tropicube-lobby" -> "/data/plugins/TropicubeLobby";
-                        case "tropicube-sheepwars" -> "/data/plugins/TropicubeSheepwars";
-                        case "tropicube-fallenkingdoms" -> "/data/plugins/TropicubeFallenKingdoms";
-                        default -> throw new IllegalArgumentException("Module UI non déployable : " + snapshot.module());
-                    };
-                    String target = pluginDirectory + "/" + snapshot.type() + ".yml";
-                    requireSuccess(run(List.of(dockerCommand, "exec", container, "sh", "-c",
-                            "set -eu; mkdir -p '" + pluginDirectory + "'; cp '" + temporary + "' '"
-                                    + target + ".next'; mv '" + target + ".next' '" + target + "'")),
-                            "installation de " + snapshot.id());
+        Set<String> failed = new java.util.LinkedHashSet<>(only);
+        boolean listingFailed = false;
+        for (var entry : staged.entrySet()) {
+            Target target = entry.getKey();
+            CommandResult listed = run(target.listCommand(dockerCommand));
+            if (!listed.success()) {
+                errors.add("Impossible de lister les conteneurs : " + listed.summary());
+                listingFailed = true;
+                continue;
+            }
+            List<String> containers = listed.output().lines().map(String::trim)
+                    .filter(name -> !name.isEmpty() && (only.isEmpty() || only.contains(name))).distinct().toList();
+            if (containers.isEmpty() && only.isEmpty()) {
+                errors.add("Aucun conteneur actif pour " + target.directory());
+                listingFailed = true;
+            }
+            for (String container : containers) {
+                try {
+                    synchronize(container, target, entry.getValue());
+                    updated.add(container);
+                    failed.remove(container);
+                } catch (IllegalStateException failure) {
+                    errors.add(container + " : " + failure.getMessage());
+                    failed.add(container);
                 }
-                requireSuccess(run(List.of(dockerCommand, "exec", container, "rcon-cli",
-                                "languageeditorreload " + token)),
-                        "rechargement en jeu");
-                awaitReload(container, completionFile);
-                updated.add(container);
-            } catch (IllegalStateException failure) {
-                errors.add(container + " : " + failure.getMessage());
-            } finally {
-                for (String temporary : temporaryFiles) {
-                    run(List.of(dockerCommand, "exec", container, "rm", "-f", temporary));
-                }
-                remove(container, completionFile);
             }
         }
-        return new LiveResult(true, updated.size(), List.copyOf(updated), List.copyOf(errors));
+        only.stream().filter(container -> failed.contains(container) && errors.stream().noneMatch(
+                error -> error.startsWith(container + " :"))).forEach(
+                container -> errors.add(container + " : conteneur indisponible"));
+        return new LiveResult(true, updated.size(), List.copyOf(updated), List.copyOf(errors),
+                listingFailed ? Set.of() : Set.copyOf(failed));
     }
 
-    private void synchronize(String container, Path sourceDirectory, Target target) {
-        String token = UUID.randomUUID().toString().replace("-", "").toLowerCase(Locale.ROOT);
+    private record DeploymentFile(Path source, String directory, String filename) {
+        String destination() {
+            return directory + "/" + filename;
+        }
+    }
+
+    private void synchronize(String container, Target target, List<DeploymentFile> files) {
+        String token = UUID.randomUUID().toString().replace("-", "");
         String prefix = "/tmp/tropicube-language-editor-" + token;
         String completionFile = target.completionFile(token);
         try {
             remove(container, completionFile);
-            for (String language : LanguageFiles.LANGUAGES) {
-                Path source = sourceDirectory.resolve(language + ".yml");
-                requireSuccess(run(List.of(dockerCommand, "cp", source.toString(),
-                        container + ":" + prefix + "-" + language + ".yml")), "copie de " + language + ".yml");
+            StringBuilder install = new StringBuilder("set -eu; ");
+            StringBuilder replace = new StringBuilder();
+            for (int index = 0; index < files.size(); index++) {
+                DeploymentFile file = files.get(index);
+                String temporary = prefix + "-" + index + ".yml";
+                requireSuccess(run(List.of(dockerCommand, "cp", file.source().toString(),
+                        container + ":" + temporary)), "copie de " + file.filename());
+                install.append("mkdir -p '").append(file.directory()).append("'; cp '")
+                        .append(temporary).append("' '").append(file.destination()).append(".next'; ");
+                replace.append("mv '").append(file.destination()).append(".next' '")
+                        .append(file.destination()).append("'; ");
             }
             requireSuccess(run(List.of(dockerCommand, "exec", container, "sh", "-c",
-                    installScript(prefix, target.directory()))), "installation atomique des langues");
+                    install.append(replace).toString())), "installation des langues et interfaces");
             requireSuccess(run(List.of(dockerCommand, "exec", container, "rcon-cli",
-                            "languageeditorreload " + token)),
-                    "rechargement en jeu");
+                    "languageeditorreload " + token)), "rechargement en jeu");
             awaitReload(container, completionFile);
         } finally {
             run(List.of(dockerCommand, "exec", container, "sh", "-c", "rm -f " + prefix + "-*.yml"));
@@ -177,19 +168,6 @@ final class LiveLanguageDeployment {
         run(List.of(dockerCommand, "exec", container, "rm", "-f", path));
     }
 
-    private static String installScript(String prefix, String directory) {
-        StringBuilder script = new StringBuilder("set -eu; mkdir -p '").append(directory).append("'; ");
-        for (String language : LanguageFiles.LANGUAGES) {
-            script.append("cp '").append(prefix).append('-').append(language).append(".yml' '")
-                    .append(directory).append('/').append(language).append(".yml.next'; ");
-        }
-        for (String language : LanguageFiles.LANGUAGES) {
-            script.append("mv '").append(directory).append('/').append(language).append(".yml.next' '")
-                    .append(directory).append('/').append(language).append(".yml'; ");
-        }
-        return script.toString();
-    }
-
     private Path resolve(String relative) {
         Path resolved = repository.resolve(relative).normalize();
         if (!resolved.startsWith(repository)) throw new IllegalArgumentException("Chemin de langues hors dépôt");
@@ -212,7 +190,12 @@ final class LiveLanguageDeployment {
     }
 
     record LiveStatus(boolean available, String message) {}
-    record LiveResult(boolean available, int updatedContainers, List<String> containers, List<String> errors) {}
+    record LiveResult(boolean available, int updatedContainers, List<String> containers, List<String> errors,
+                      Set<String> failedContainers) {
+        LiveResult(boolean available, int updatedContainers, List<String> containers, List<String> errors) {
+            this(available, updatedContainers, containers, errors, Set.of());
+        }
+    }
 
     private record Target(String directory, String completionDirectory, List<String> filters) {
         static Target forSet(String id) {

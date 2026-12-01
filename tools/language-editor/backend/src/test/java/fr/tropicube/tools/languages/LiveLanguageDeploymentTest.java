@@ -67,15 +67,16 @@ class LiveLanguageDeploymentTest {
             return new LiveLanguageDeployment.CommandResult(0, "ok");
         }, "docker-test");
 
-        var result = deployment.deployUi(List.of(
+        var result = deployment.deploy(List.of(new LanguageFiles.LanguageSet("tropicube-core",
+                "tropicube-core/src/main/resources/languages", null)), List.of(
                 new UiFiles.UiSnapshot("tropicube-lobby:menus.yml", "tropicube-lobby", "menus",
                         "tropicube-lobby/src/main/resources/menus.yml", null, Files.readString(source), "hash"),
                 new UiFiles.UiSnapshot("tropicube-fallenkingdoms:scoreboards.yml", "tropicube-fallenkingdoms",
                         "scoreboards", "tropicube-fallenkingdoms/src/main/resources/scoreboards.yml", null,
-                        Files.readString(fallenKingdoms), "hash")));
+                        Files.readString(fallenKingdoms), "hash")), java.util.Set.of());
 
         assertEquals(1, result.updatedContainers());
-        assertEquals(2, commands.stream().filter(command -> command.contains("cp")).count());
+        assertEquals(6, commands.stream().filter(command -> command.contains("cp")).count());
         assertTrue(commands.stream().flatMap(List::stream)
                 .anyMatch(argument -> argument.contains("/data/plugins/TropicubeFallenKingdoms")));
         assertEquals(1, commands.stream().filter(LiveLanguageDeploymentTest::isReloadCommand).count());

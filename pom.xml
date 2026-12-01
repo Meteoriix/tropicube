@@ -20,6 +20,7 @@
         <module>tropicube-lobby</module>
         <module>tropicube-sheepwars</module>
         <module>tropicube-fallenkingdoms</module>
+        <module>tools/language-editor/backend</module>
     </modules>
 
     <properties>

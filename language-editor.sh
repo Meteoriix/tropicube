@@ -53,7 +53,7 @@ build_editor() {
     npm --prefix "$frontend" ci
   fi
   npm --prefix "$frontend" run build
-  bash "$repo_root/mvnw" -q -f "$backend/pom.xml" package
+  bash "$repo_root/mvnw" -q -f "$repo_root/pom.xml" -pl :tropicube-language-editor -am package
 }
 
 open_browser() {

@@ -26,6 +26,10 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -40,6 +44,7 @@ public final class LanguageEditorApplication {
     private final LanguageFiles files;
     private final UiFiles uiFiles;
     private final LiveLanguageDeployment liveDeployment;
+    private SavedRevision lastSave;
     private final TranslationService translations = new TranslationService();
     private final MiniMessage miniMessage;
     private final Map<String, byte[]> itemTextureCache = new ConcurrentHashMap<>();
@@ -91,14 +96,15 @@ public final class LanguageEditorApplication {
             else if (method.equals("POST") && path.equals("/api/preview")) preview(exchange);
             else if (method.equals("POST") && path.equals("/api/translate")) translate(exchange);
             else if (method.equals("POST") && path.equals("/api/validate")) validate(exchange);
-            else if (method.equals("POST") && path.equals("/api/apply")) apply(exchange);
-            else if (method.equals("POST") && path.equals("/api/catalog")) saveCatalog(exchange);
+            else if (method.equals("POST") && path.equals("/api/save")) save(exchange);
+            else if (method.equals("POST") && path.equals("/api/reload")) reload(exchange);
             else if (method.equals("POST") && path.equals("/api/ui/validate")) validateUi(exchange);
-            else if (method.equals("POST") && path.equals("/api/ui/apply")) applyUi(exchange);
             else if (method.equals("GET") && path.startsWith("/api/assets/item/")) itemTexture(exchange, path.substring("/api/assets/item/".length()));
             else json(exchange, 404, Map.of("error", "Route inconnue"));
+        } catch (EditorFileChanges.Conflict exception) {
+            json(exchange, 409, Map.of("error", exception.getMessage(), "files", exception.files()));
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            json(exchange, 409, Map.of("error", exception.getMessage()));
+            json(exchange, 400, Map.of("error", exception.getMessage()));
         } catch (Exception exception) {
             exception.printStackTrace();
             json(exchange, 500, Map.of("error", exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()));
@@ -107,18 +113,31 @@ public final class LanguageEditorApplication {
         }
     }
 
-    private void state(HttpExchange exchange) throws IOException {
-        List<?> sets = files.discover().stream().map(set -> {
-            try {
-                return Map.of("set", set, "files", files.read(set));
-            } catch (IOException exception) {
-                throw new IllegalStateException(exception);
-            }
-        }).toList();
-        Path catalog = repository.resolve("tools/language-editor/catalog.yml");
-        json(exchange, 200, Map.of("sets", sets, "ui", uiFiles.readAll(), "catalog",
-                Files.exists(catalog) ? Files.readString(catalog) : "version: 1\n",
-                "live", liveDeployment.status()));
+    private synchronized void state(HttpExchange exchange) throws IOException {
+        var state = snapshot();
+        if (lastSave != null && lastSave.digest().equals(digest(state))) state.put("revision", lastSave.id());
+        state.put("live", liveDeployment.status());
+        json(exchange, 200, state);
+    }
+
+    private Map<String, Object> snapshot() throws IOException {
+        var state = new LinkedHashMap<String, Object>();
+        var catalogs = new java.util.ArrayList<Map<String, Object>>();
+        for (var set : files.discover()) catalogs.add(Map.of("set", set, "files", files.read(set)));
+        String catalog = catalogContents();
+        state.put("sets", catalogs);
+        state.put("ui", uiFiles.readAll());
+        state.put("catalog", catalog);
+        state.put("catalogHash", LanguageFiles.hash(catalog));
+        return state;
+    }
+
+    private Path catalogPath() {
+        return repository.resolve("tools/language-editor/catalog.yml");
+    }
+
+    private String catalogContents() throws IOException {
+        return Files.exists(catalogPath()) ? Files.readString(catalogPath()) : "version: 1\n";
     }
 
     private void preview(HttpExchange exchange) throws IOException {
@@ -154,14 +173,105 @@ public final class LanguageEditorApplication {
         json(exchange, 200, Map.of("diagnostics", files.validate(stringMap(request.getAsJsonObject("documents")))));
     }
 
-    private synchronized void apply(HttpExchange exchange) throws IOException {
+    private synchronized void save(HttpExchange exchange) throws IOException {
         JsonObject request = body(exchange);
-        LanguageFiles.LanguageSet set = gson.fromJson(request.get("set"), LanguageFiles.LanguageSet.class);
-        files.apply(set, stringMap(request.getAsJsonObject("expectedHashes")),
-                stringMap(request.getAsJsonObject("documents")));
-        LiveLanguageDeployment.LiveResult live = liveDeployment.deploy(set);
-        json(exchange, 200, Map.of("ok", true, "files", files.read(set), "live", live));
+        var changes = new EditorFileChanges(repository);
+        JsonObject languageEdits = request.has("languages") ? request.getAsJsonObject("languages") : new JsonObject();
+        var sets = files.discover();
+        var finalLanguageDocuments = new HashMap<String, Map<String, String>>();
+        for (var entry : languageEdits.entrySet()) {
+            var set = sets.stream().filter(item -> item.id().equals(entry.getKey())).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Catalogue inconnu : " + entry.getKey()));
+            var edit = entry.getValue().getAsJsonObject();
+            var documents = stringMap(edit.getAsJsonObject("documents"));
+            files.prepare(set, stringMap(edit.getAsJsonObject("expectedHashes")), documents, changes);
+            finalLanguageDocuments.put(set.id(), documents);
+        }
+        var uiEdits = request.getAsJsonObject("ui");
+        var uiDocuments = uiEdits == null ? Map.<String, String>of() : stringMap(uiEdits.getAsJsonObject("documents"));
+        if (uiEdits != null) uiFiles.prepare(stringMap(uiEdits.getAsJsonObject("expectedHashes")), uiDocuments, changes);
+
+        if (finalLanguageDocuments.containsKey("tropicube-core") || !uiDocuments.isEmpty()) {
+            var core = finalLanguageDocuments.get("tropicube-core");
+            if (core == null) {
+                var set = sets.stream().filter(item -> item.id().equals("tropicube-core")).findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("Catalogue Core introuvable"));
+                core = new HashMap<>();
+                for (var entry : files.read(set).entrySet()) core.put(entry.getKey(), entry.getValue().content());
+            }
+            Set<String> keys = new HashSet<>();
+            collectLanguageKeys(LanguageFiles.safeYaml().load(core.get("fr")), "", keys);
+            for (var snapshot : uiFiles.readAll()) {
+                String manifest = uiDocuments.getOrDefault(snapshot.id(), snapshot.content());
+                validateUiReferences(LanguageFiles.safeYaml().load(manifest), keys, snapshot.id());
+            }
+        }
+        var catalog = request.getAsJsonObject("catalog");
+        if (catalog != null) {
+            String content = catalog.get("content").getAsString();
+            if (!(LanguageFiles.safeYaml().load(content) instanceof Map<?, ?>)) {
+                throw new IllegalArgumentException("Le catalogue doit être un objet YAML");
+            }
+            changes.expect("catalog.yml", catalog.get("expectedHash").getAsString(), LanguageFiles.hash(catalogContents()));
+            changes.add(catalogPath(), content);
+        }
+
+        changes.commit();
+        var state = snapshot();
+        var languageIds = new HashSet<>(languageEdits.keySet());
+        var uiIds = new HashSet<>(uiDocuments.keySet());
+        if (lastSave != null) {
+            languageIds.addAll(lastSave.languageIds());
+            uiIds.addAll(lastSave.uiIds());
+        }
+        languageIds.retainAll(Set.of("tropicube-core", "tropicube-velocity"));
+        if (!languageIds.isEmpty() || !uiIds.isEmpty()) {
+            lastSave = new SavedRevision(UUID.randomUUID().toString(), digest(state), Set.copyOf(languageIds), Set.copyOf(uiIds), Set.of());
+            state.put("revision", lastSave.id());
+        }
+        json(exchange, 200, state);
     }
+
+    private synchronized void reload(HttpExchange exchange) throws IOException {
+        String revision = body(exchange).get("revision").getAsString();
+        SavedRevision saved = lastSave;
+        if (saved == null || !saved.id().equals(revision) || !saved.digest().equals(digest(snapshot()))) {
+            throw new EditorFileChanges.Conflict(List.of("révision du rechargement"));
+        }
+        var sets = files.discover().stream().filter(set -> saved.languageIds().contains(set.id())).toList();
+        var manifests = uiFiles.readAll().stream().filter(item -> saved.uiIds().contains(item.id())).toList();
+        var result = liveDeployment.deploy(sets, manifests, saved.failedContainers());
+        lastSave = result.errors().isEmpty() ? null : new SavedRevision(
+                saved.id(), saved.digest(), saved.languageIds(), saved.uiIds(), result.failedContainers());
+        json(exchange, 200, result);
+    }
+
+    private String digest(Map<String, Object> state) {
+        return LanguageFiles.hash(gson.toJson(state));
+    }
+
+    private static void collectLanguageKeys(Object value, String prefix, Set<String> keys) {
+        if (value instanceof Map<?, ?> map) {
+            map.forEach((key, child) -> collectLanguageKeys(child, prefix.isEmpty() ? key.toString() : prefix + "." + key, keys));
+        } else keys.add(prefix);
+    }
+
+    private static void validateUiReferences(Object value, Set<String> keys, String resource) {
+        if (value instanceof Map<?, ?> map) {
+            map.forEach((key, child) -> {
+                if (Set.of("key", "title-key", "name-key", "lore-key", "header-key", "footer-key").contains(key)
+                        && child instanceof String reference && !keys.contains(reference)) {
+                    throw new IllegalArgumentException(resource + " : clé de traduction inconnue " + reference);
+                }
+                validateUiReferences(child, keys, resource);
+            });
+        } else if (value instanceof List<?> list) {
+            list.forEach(child -> validateUiReferences(child, keys, resource));
+        }
+    }
+
+    private record SavedRevision(String id, String digest, Set<String> languageIds,
+                                 Set<String> uiIds, Set<String> failedContainers) {}
 
     private void usages(HttpExchange exchange) throws IOException {
         String query = exchange.getRequestURI().getRawQuery();
@@ -188,39 +298,10 @@ public final class LanguageEditorApplication {
         json(exchange, 200, Map.of("usages", matches));
     }
 
-    private synchronized void saveCatalog(HttpExchange exchange) throws IOException {
-        String content = body(exchange).get("content").getAsString();
-        Object parsed = LanguageFiles.safeYaml().load(content);
-        if (!(parsed instanceof Map<?, ?>)) throw new IllegalArgumentException("Le catalogue doit être un objet YAML");
-        Path target = repository.resolve("tools/language-editor/catalog.yml");
-        Path temporary = Files.createTempFile(target.getParent(), ".catalog-", ".tmp");
-        try {
-            Files.writeString(temporary, content.endsWith("\n") ? content : content + "\n", StandardCharsets.UTF_8);
-            Files.move(temporary, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
-        json(exchange, 200, Map.of("ok", true));
-    }
-
     private void validateUi(HttpExchange exchange) throws IOException {
         JsonObject request = body(exchange);
         json(exchange, 200, Map.of("errors", uiFiles.validate(
                 request.get("type").getAsString(), request.get("content").getAsString())));
-    }
-
-    private synchronized void applyUi(HttpExchange exchange) throws IOException {
-        JsonObject request = body(exchange);
-        Map<String, String> documents = stringMap(request.getAsJsonObject("documents"));
-        Map<String, UiFiles.UiSnapshot> snapshots = uiFiles.apply(
-                stringMap(request.getAsJsonObject("expectedHashes")),
-                documents);
-        List<UiFiles.UiSnapshot> changedSnapshots = documents.keySet().stream()
-                .map(snapshots::get)
-                .filter(java.util.Objects::nonNull)
-                .toList();
-        LiveLanguageDeployment.LiveResult live = liveDeployment.deployUi(changedSnapshots);
-        json(exchange, 200, Map.of("ok", true, "ui", snapshots.values(), "live", live));
     }
 
     private void itemTexture(HttpExchange exchange, String requested) throws IOException {

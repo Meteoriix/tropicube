@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectPlaceholders, describePlaceholder, documents, editableValue, filterKeys, flatten, inferContext, PLACEHOLDER_DESCRIPTIONS, rename, serialize, setValue, value, valueFromEditor, withTranslations } from './model';
+import { collectPlaceholders, describePlaceholder, documents, editableValue, filterKeys, flatten, inferContext, PLACEHOLDER_DESCRIPTIONS, rename, serialize, serializeManifest, setValue, value, valueFromEditor, withTranslations } from './model';
 import { parseDocument } from 'yaml';
 
 describe('language model', () => {
@@ -10,6 +10,16 @@ describe('language model', () => {
     expect(flatten(document)).toEqual(['menu.heading']);
     expect(value(document, 'menu.heading')).toBe('<gold>Salut');
     expect(document.toString()).toContain('# heading');
+  });
+
+  it('preserves comments from untouched manifest entries and reordered items', () => {
+    const source = '# manifest\nlabels:\n  left: old # left\n  right: stay # right\nlines:\n  - one # one\n  - two # two\n';
+    const edited = serializeManifest(source, {
+      labels: { left: 'new', right: 'stay' },
+      lines: ['two', 'one'],
+    });
+    expect(parseDocument(edited).toJS()).toEqual({ labels: { left: 'new', right: 'stay' }, lines: ['two', 'one'] });
+    for (const comment of ['manifest', 'right', 'one', 'two']) expect(edited).toContain('# ' + comment);
   });
 
   it('infers common preview contexts', () => {

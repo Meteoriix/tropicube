@@ -29,9 +29,9 @@ docker compose --env-file .env.example --profile language-editor up -d libretran
 
 `LIBRETRANSLATE_URL` defaults to `http://127.0.0.1:5000`. `LIBRETRANSLATE_API_KEY` selects a protected external instance and must never be committed.
 
-In structured text, scoreboard, and tablist editing, every French change automatically schedules English, German, and Spanish regeneration after 800 ms without typing. All three translations are produced directly from French, remain manually editable, and a stale response cannot overwrite newer input. MiniMessage tags, placeholders, commands, glossary terms, strings from the Do not translate list, and decorative Unicode symbols such as `▶`, `⚠`, or `🌴` are kept out of translatable text and preserved in their original positions. The editor remains available for drafting while the service is offline, with that state shown below the French field.
+Use the translation button on a French field to request suggestions for selected languages. Review each suggestion and select **Utiliser** to apply it. Editing the target invalidates an older suggestion. MiniMessage, placeholders, commands, glossary terms, protected terms, and decorative symbols are preserved. Draft text stays available when LibreTranslate is unavailable.
 
-The **Do not translate** tab manages one global list of exact words, phrases, or strings. Entries are case-sensitive, retain their punctuation, and remain identical in all three target languages. Empty and duplicate entries are removed; when several entries start at the same position, the longest wins. Additions and deletions save the versioned catalog immediately; an edited entry is applied with its Save button.
+The **Do not translate** tab manages one global list of exact words, phrases, or strings. Entries are case-sensitive, retain their punctuation, and remain identical in all three target languages. Empty and duplicate entries are removed; when several entries start at the same position, the longest wins. Additions, removals and edits update the catalog draft. The main **Enregistrer** button saves it together with the other changes.
 
 Validation recognizes every tag supplied by `StandardTags.defaults()` in the project's Adventure version, plus the internal `<tc>` and `<sw>` tags. In structured mode, Enter inserts a line break directly and the editor stores it as the MiniMessage `<br>` tag (`<newline>` remains accepted as its long alias), including blank lines. In raw YAML mode, write `<br>` without spaces. Multi-line lore uses one key with lines separated by `<br>`. When an item is rendered, Core, Lobby, and SheepWars convert both these tags and line breaks already stored in YAML into distinct Minecraft lore rows; double breaks remain blank rows and are never sent to the client as control glyphs.
 
@@ -47,7 +47,7 @@ All resources use canonical named placeholders such as `{player}`, `{balance}`, 
 - validation checks YAML, key parity, placeholders, and allowed tags;
 - writes are rejected when a file actually edited in the draft changed after it was opened; unchanged manifests do not participate in conflict detection;
 - four sources and their Docker mirrors are replaced together, with rollback on failure;
-- after saving, validated files are copied to Velocity or every active Paper instance, then the internal `languageeditorreload` command reloads the affected languages and interfaces; each container acknowledges completion only after replacing its catalog and refreshing active views;
+- **Recharger en jeu** copies the saved revision to active targets and requests one reload per instance. After a partial failure, use the same action to retry the affected instances.
 - the `Apply` button stays disabled during the operation to prevent concurrent writes; conflicts and errors preserve the draft and appear in the status bar;
 - the status bar distinguishes saved files from a complete, partial, or failed live reload. A live failure does not roll back sources that were already saved.
 - the Scoreboards tab groups variants, edits the title and every line in all four languages, previews their MiniMessage rendering with placeholder sample values, and can add, remove, or reorder all fifteen Minecraft lines;
@@ -75,4 +75,4 @@ npm --prefix tools/language-editor/frontend run build
 
 ## Concurrent saves
 
-The editor completes each language or UI manifest save and its live reload as a unit. If another tab already saved the same revision, the server returns HTTP 409. Reload the current version before applying your changes again.
+**Enregistrer** validates and saves the open drafts together, including Docker mirrors, interface manifests and the catalog. Switching modules keeps their drafts. A concurrent edit returns HTTP 409 and lists the conflicting resources. Preserve your draft and reconcile those files before submitting again. Live reload uses a separate action tied to the saved revision.

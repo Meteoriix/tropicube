@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { parse, stringify } from 'yaml';
-import { collectPlaceholders, Diagnostic, documents, editableValue, FileSnapshot, filterKeys, flatten, inferContext, Locale, locales, PlaceholderSummary, rename, SearchMode, serialize, setValue, StateSet, value, valueFromEditor, withTranslations } from './model';
+import { parse, parseDocument } from 'yaml';
+import { collectPlaceholders, Diagnostic, documents, editableValue, FileSnapshot, filterKeys, flatten, inferContext, Locale, locales, PlaceholderSummary, rename, SearchMode, serialize, serializeManifest, setValue, StateSet, value, valueFromEditor } from './model';
 import { hasNewerDraft, runExclusive, uiApplicationPayload } from './operations';
 import { normalizeProtectedTerms, withProtectedTerms } from './catalog';
 import './styles.css';
@@ -12,8 +12,11 @@ type LiveStatus = { available: boolean; message: string };
 type LiveResult = { available: boolean; updatedContainers: number; containers: string[]; errors: string[] };
 type UiSnapshot = { id: string; module: string; type: 'scoreboards' | 'tablists' | 'menus'; sourcePath: string; mirrorPath?: string; content: string; hash: string };
 type EditorMode = 'texts' | 'scoreboards' | 'tablists' | 'menus' | 'placeholders' | 'protected';
-type TranslationJob = { key: string; source: string | string[]; revision: number };
-type TranslationPhase = 'idle' | 'waiting' | 'translating' | 'done' | 'error' | 'offline';
+type TargetLocale = Exclude<Locale, 'fr'>;
+type TextValue = string | string[];
+type TranslationSuggestion = { setId: string; key: string; source: TextValue;
+  original: TextValue; locale: TargetLocale; translated: TextValue; revision: number };
+const targets: TargetLocale[] = ['en', 'de', 'es'];
 type EditLocalized = (locale: Locale, key: string, currentValue: string | string[], text: string) => void;
 
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
@@ -44,51 +47,62 @@ function App() {
   const [placeholderPickerOpen, setPlaceholderPickerOpen] = useState(false);
   const [placeholderPickerSearch, setPlaceholderPickerSearch] = useState('');
   const [setIndex, setSetIndex] = useState(0);
-  const [docs, setDocs] = useState<Docs | null>(null);
-  const [snapshots, setSnapshots] = useState<Record<Locale, FileSnapshot> | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Docs>>({});
+  const setId = sets[setIndex]?.set.id;
+  const snapshots = sets[setIndex]?.files || null;
+  const baseline = useMemo(() => snapshots ? documents(snapshots) : null, [snapshots]);
+  const docs = (setId && drafts[setId]) || baseline;
   const [selected, setSelected] = useState('');
   const [search, setSearch] = useState('');
   const [searchMode, setSearchMode] = useState<SearchMode>('key');
   const [raw, setRaw] = useState(false);
+  const [rawDrafts, setRawDrafts] = useState<Record<string, string>>({});
+  const rawDraft = setId ? rawDrafts[setId] : undefined;
   const [context, setContext] = useState('chat');
   const [preview, setPreview] = useState<ComponentNode | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [provider, setProvider] = useState(false);
   const [live, setLive] = useState<LiveStatus>({ available: false, message: 'Jeu hors ligne' });
-  const [translationJob, setTranslationJob] = useState<TranslationJob | null>(null);
-  const [translationPhase, setTranslationPhase] = useState<TranslationPhase>('idle');
+  const [translationBusy, setTranslationBusy] = useState(false);
+  const [suggestions, setSuggestions] = useState<TranslationSuggestion[]>([]);
+  const [translationTargets, setTranslationTargets] = useState<TargetLocale[]>(targets);
   const [catalog, setCatalog] = useState<any>({ version: 2, protectedTerms: [], glossary: {}, entries: {} });
   const [catalogText, setCatalogText] = useState('');
+  const [savedCatalog, setSavedCatalog] = useState({ content: '', hash: '' });
+  const [savedRevision, setSavedRevision] = useState<string | undefined>();
   const [usages, setUsages] = useState<any[]>([]);
   const [notice, setNotice] = useState('Chargement…');
   const [applying, setApplying] = useState(false);
   const frenchEditor = useRef<HTMLTextAreaElement>(null);
-  const translationRevision = useRef(0);
+  const textRevisions = useRef(new Map<string, number>());
   const applicationInFlight = useRef(false);
-  const documentRevision = useRef(0);
+  const documentRevisions = useRef<Record<string, number>>({});
   const uiRevision = useRef(0);
-  const translationBusy = translationPhase === 'waiting' || translationPhase === 'translating';
+  const catalogRevision = useRef(0);
+
+  const editedUi = useMemo(() => uiSnapshots.filter(file =>
+    JSON.stringify(parse(file.content)) !== JSON.stringify(uiDocuments[file.id])), [uiSnapshots, uiDocuments]);
+  const dirty = Object.keys(drafts).length > 0 || Object.keys(rawDrafts).length > 0
+    || editedUi.length > 0 || catalogText !== savedCatalog.content;
 
   useEffect(() => {
-    Promise.all([api<{sets: StateSet[]; ui: UiSnapshot[]; catalog: string; live: LiveStatus}>('/api/state'), api<{available: boolean}>('/api/translation/status')])
-      .then(([state, status]) => { setSets(state.sets); setUiSnapshots(state.ui); setUiDocuments(Object.fromEntries(state.ui.map(file => [file.id, parse(file.content)]))); uiRevision.current = 0; setCatalog(parse(state.catalog)); setCatalogText(state.catalog); setProvider(status.available); setLive(state.live); setNotice('Prêt'); })
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  useEffect(() => {
+    Promise.all([api<{sets: StateSet[]; ui: UiSnapshot[]; catalog: string; catalogHash: string; live: LiveStatus; revision?: string}>('/api/state'), api<{available: boolean}>('/api/translation/status')])
+      .then(([state, status]) => { setSets(state.sets); setUiSnapshots(state.ui); setUiDocuments(Object.fromEntries(state.ui.map(file => [file.id, parse(file.content)]))); uiRevision.current = 0; setCatalog(parse(state.catalog)); setCatalogText(state.catalog); setSavedCatalog({ content: state.catalog, hash: state.catalogHash }); setProvider(status.available); setLive(state.live); setSavedRevision(state.revision); setNotice('Prêt'); })
       .catch(error => setNotice(error.message));
   }, []);
 
-  // Reload only when the available set list or selection changes; saving updates set contents separately and
-  // must not overwrite edits typed while that request was in flight.
   useEffect(() => {
-    if (!sets[setIndex]) return;
-    translationRevision.current += 1;
-    setTranslationJob(null);
-    setTranslationPhase('idle');
-    setSnapshots(sets[setIndex].files);
-    const parsed = documents(sets[setIndex].files);
-    documentRevision.current = 0;
-    setDocs(parsed);
-    const availableKeys = flatten(parsed.fr);
+    if (!docs) return;
+    const availableKeys = flatten(docs.fr);
     setSelected(currentKey => availableKeys.includes(currentKey) ? currentKey : availableKeys[0] || '');
-  }, [sets.length, setIndex]);
+  }, [setId, baseline]);
 
   const keys = useMemo(() => docs ? filterKeys(docs, search, searchMode) : [], [docs, search, searchMode]);
   const placeholders = useMemo(() => collectPlaceholders(sets), [sets]);
@@ -188,78 +202,114 @@ function App() {
       .catch(error => setNotice(error.message));
   }, [docs, selectedSurface, selectedVariant, mode]);
 
-  const mutate = (fn: (copy: Docs) => void) => {
-    if (!docs) return;
-    const copy = Object.fromEntries(locales.map(locale => [locale, docs[locale].clone()])) as Docs;
-    fn(copy); documentRevision.current += 1; setDocs(copy);
-  };
-
-  const queueTranslation = (key: string, source: string | string[]) => {
-    const revision = ++translationRevision.current;
-    if (!provider) {
-      setTranslationJob(null);
-      setTranslationPhase('offline');
-      setNotice('Texte français modifié · traduction automatique hors ligne');
+  const mutate = (fn: (copy: Docs) => void, preserveRaw = false) => {
+    if (!docs || !setId) return;
+    if (!preserveRaw && rawDraft !== undefined && parseDocument(rawDraft).errors.length) {
+      setNotice('Corrigez le brouillon YAML français avant de modifier ces textes.');
       return;
     }
-    setTranslationJob({ key, source, revision });
-    setTranslationPhase('waiting');
-    setNotice('Traduction automatique programmée…');
+    documentRevisions.current[setId] = (documentRevisions.current[setId] || 0) + 1;
+    if (!preserveRaw && rawDraft !== undefined) {
+      setRawDrafts(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => id !== setId)));
+    }
+    setDrafts(previous => {
+      const current = previous[setId] || docs;
+      const copy = Object.fromEntries(locales.map(locale => [locale, current[locale].clone()])) as Docs;
+      fn(copy);
+      return { ...previous, [setId]: copy };
+    });
   };
 
+  const editRaw = (content: string) => {
+    if (!setId) return;
+    setRawDrafts(previous => ({ ...previous, [setId]: content }));
+    const parsed = parseDocument(content);
+    if (parsed.errors.length) {
+      documentRevisions.current[setId] = (documentRevisions.current[setId] || 0) + 1;
+      setNotice(parsed.errors[0].message);
+      return;
+    }
+    mutate(copy => { copy.fr = parsed; }, true);
+    setNotice('YAML français modifié');
+  };
+
+  const selectMode = (next: EditorMode) => {
+    if (next === 'menus' || next === 'scoreboards' || next === 'tablists') {
+      const core = sets.findIndex(entry => entry.set.id === 'tropicube-core');
+      if (core >= 0) setSetIndex(core);
+    }
+    setMode(next);
+    setSearch('');
+  };
+
+  const identity = (moduleId: string, key: string, locale: Locale) => JSON.stringify([moduleId, key, locale]);
   const editLocalized: EditLocalized = (locale, key, currentValue, text) => {
+    if (!setId) return;
+    const revisionKey = identity(setId, key, locale);
+    textRevisions.current.set(revisionKey, (textRevisions.current.get(revisionKey) || 0) + 1);
     const next = valueFromEditor(currentValue, text);
     mutate(copy => setValue(copy[locale], key, next));
-    if (locale === 'fr') queueTranslation(key, next);
-    else {
-      translationRevision.current += 1;
-      setTranslationJob(null);
-      setTranslationPhase('idle');
-    }
   };
 
   const editFrench = (text: string) => editLocalized('fr', selected, current, text);
 
-  useEffect(() => {
-    if (!translationJob || !provider) return;
-    const timer = window.setTimeout(async () => {
-      const { key, source, revision } = translationJob;
-      setTranslationPhase('translating');
-      setNotice('Traduction automatique de EN, DE et ES…');
-      const translate = async (target: Locale): Promise<string | string[]> => {
-        const glossary: Record<string, string> = {};
-        for (const [term, translations] of Object.entries<any>(catalog.glossary || {})) {
-          glossary[term] = translations[target] || term;
-        }
+  const requestTranslations = async (key: string) => {
+    if (!docs || !setId || !key || !provider || !translationTargets.length || translationBusy) return;
+    const source = value(docs.fr, key);
+    setTranslationBusy(true);
+    const requests = translationTargets.map(locale => ({
+      setId, key, source, locale, original: value(docs[locale], key),
+      revision: textRevisions.current.get(identity(setId, key, locale)) || 0,
+    }));
+    try {
+      const results = await Promise.allSettled(requests.map(async request => {
+        const glossary = Object.fromEntries(Object.entries<Record<string, string>>(catalog.glossary || {})
+          .map(([term, translations]) => [term, translations[request.locale] || term]));
         const items = Array.isArray(source) ? source : [source];
-        const translated = await Promise.all(items.map(async text => {
-          const result = await api<{translatedText: string}>('/api/translate', {
-            method: 'POST', body: JSON.stringify({ text, target, glossary,
-              protectedTerms: normalizeProtectedTerms(catalog.protectedTerms) })
-          });
-          return result.translatedText;
-        }));
-        return Array.isArray(source) ? translated : translated[0];
-      };
-      try {
-        const [en, de, es] = await Promise.all([
-          translate('en'), translate('de'), translate('es')
-        ]);
-        if (translationRevision.current !== revision) return;
-        documentRevision.current += 1;
-        setDocs(currentDocs => currentDocs ? withTranslations(currentDocs, key, { en, de, es }) : currentDocs);
-        setTranslationJob(null);
-        setTranslationPhase('done');
-        setNotice('Traductions EN, DE et ES actualisées');
-      } catch (error) {
-        if (translationRevision.current !== revision) return;
-        setTranslationJob(null);
-        setTranslationPhase('error');
-        setNotice(`Traduction automatique impossible : ${(error as Error).message}`);
-      }
-    }, 800);
-    return () => window.clearTimeout(timer);
-  }, [translationJob, provider, catalog]);
+        const translated = await Promise.all(items.map(async text => (await api<{translatedText: string}>('/api/translate', {
+          method: 'POST', body: JSON.stringify({ text, target: request.locale, glossary,
+            protectedTerms: normalizeProtectedTerms(catalog.protectedTerms) }),
+        })).translatedText));
+        return { ...request, translated: Array.isArray(source) ? translated : translated[0] };
+      }));
+      const available = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+      setSuggestions(previous => [
+        ...previous.filter(item => item.setId !== setId || item.key !== key || !translationTargets.includes(item.locale)),
+        ...available,
+      ]);
+      setNotice(available.length === results.length ? 'Suggestions de traduction disponibles'
+        : available.length ? 'Certaines traductions sont indisponibles' : 'Traduction indisponible');
+    } finally {
+      setTranslationBusy(false);
+    }
+  };
+
+  const translationControls = (key: string) => <div className="translation-flow">
+    {targets.map(locale => <label key={locale}><input type="checkbox" checked={translationTargets.includes(locale)}
+      onChange={event => {
+        const checked = event.target.checked;
+        setTranslationTargets(previous => checked ? [...previous, locale] : previous.filter(item => item !== locale));
+      }} />{locale.toUpperCase()}</label>)}
+    <button disabled={!provider || translationBusy || !translationTargets.length}
+      onClick={() => void requestTranslations(key)}>Proposer une traduction</button>
+    {suggestions.filter(item => item.setId === setId && item.key === key).map(item => {
+      const currentRevision = textRevisions.current.get(identity(item.setId, item.key, item.locale)) || 0;
+      const applicable = docs && currentRevision === item.revision && docs.fr.hasIn(key.split('.'))
+        && JSON.stringify(value(docs.fr, key)) === JSON.stringify(item.source)
+        && JSON.stringify(value(docs[item.locale], key)) === JSON.stringify(item.original);
+      const dismiss = () => setSuggestions(previous => previous.filter(other => other !== item));
+      return <div key={item.locale}><strong>{item.locale.toUpperCase()}</strong>
+        <pre>{editableValue(item.translated)}</pre>
+        <button disabled={!applicable} onClick={() => {
+          if (!applicable) return;
+          editLocalized(item.locale, key, item.original, editableValue(item.translated));
+          dismiss();
+        }}>Utiliser</button>
+        <button onClick={dismiss}>Écarter</button>
+        {!applicable && <small>Le brouillon a changé depuis cette demande.</small>}
+      </div>;
+    })}
+  </div>;
 
   const insertPlaceholder = (name: string) => {
     const editor = frenchEditor.current;
@@ -278,52 +328,101 @@ function App() {
   const validate = async (candidate: Docs | null = docs) => {
     if (!candidate) return false;
     try {
-      const payload = { documents: Object.fromEntries(locales.map(locale => [locale, serialize(candidate[locale])])) };
+      const payload = { documents: Object.fromEntries(locales.map(locale =>
+        [locale, locale === 'fr' && rawDraft !== undefined ? rawDraft : serialize(candidate[locale])])) };
       const result = await api<{diagnostics: Diagnostic[]}>('/api/validate', { method: 'POST', body: JSON.stringify(payload) });
-      setDiagnostics(result.diagnostics); setNotice(result.diagnostics.length ? `${result.diagnostics.length} erreur(s)` : 'Validation réussie');
-      return result.diagnostics.length === 0;
+      setDiagnostics(result.diagnostics); const errors = result.diagnostics.filter(item => !item.warning); setNotice(errors.length ? `${result.diagnostics.length} erreur(s)` : 'Validation réussie');
+      return errors.length === 0;
     } catch (error) {
       setNotice(`Validation impossible : ${errorMessage(error)}`);
       return false;
     }
   };
 
-  const apply = async () => {
-    if (!docs || !snapshots) return;
-    const draft = docs;
-    const baseSnapshots = snapshots;
-    const selectedSet = sets[setIndex];
-    const submittedRevision = documentRevision.current;
+  const save = async (catalogDraft = catalogText) => {
+    const submitted = { ...documentRevisions.current };
+    const submittedUi = uiRevision.current;
+    const submittedCatalog = catalogRevision.current;
     await runExclusive(applicationInFlight, async () => {
       setApplying(true);
       try {
-        if (!(await validate(draft))) return;
-        setNotice('Enregistrement et rechargement en cours…');
-        const result = await api<{files: Record<Locale, FileSnapshot>; live: LiveResult}>('/api/apply', { method: 'POST', body: JSON.stringify({
-          set: selectedSet.set,
-          expectedHashes: Object.fromEntries(locales.map(locale => [locale, baseSnapshots[locale].hash])),
-          documents: Object.fromEntries(locales.map(locale => [locale, serialize(draft[locale])])),
-        }) });
-        const newerDraft = hasNewerDraft(documentRevision.current, submittedRevision);
-        setSnapshots(result.files);
-        if (!newerDraft) setDocs(documents(result.files));
-        setSets(currentSets => currentSets.map(entry => entry.set.id === selectedSet.set.id ? { ...entry, files: result.files } : entry));
-        applyLiveResult(result.live, newerDraft ? 'Enregistré (brouillon plus récent conservé)' : 'Enregistré');
+        const languages = Object.fromEntries(sets.filter(entry =>
+          drafts[entry.set.id] || Object.hasOwn(rawDrafts, entry.set.id)).flatMap(entry => {
+          const id = entry.set.id;
+          const original = documents(entry.files);
+          const edited = drafts[id] || original;
+          const candidate = Object.fromEntries(locales.map(locale => {
+            if (locale === 'fr' && Object.hasOwn(rawDrafts, id)) return [locale, rawDrafts[id]];
+            const content = serialize(edited[locale]);
+            return [locale, content === serialize(original[locale]) ? entry.files[locale].content : content];
+          }));
+          if (locales.every(locale => candidate[locale] === entry.files[locale].content)) return [];
+          return [[id, { expectedHashes: Object.fromEntries(locales.map(locale => [locale, entry.files[locale].hash])),
+            documents: candidate }]];
+        }));
+        const changedUi = editedUi;
+        const ui = uiApplicationPayload(changedUi,
+          Object.fromEntries(changedUi.map(file => [file.id, serializeManifest(file.content, uiDocuments[file.id])])),
+          changedUi.map(file => file.id));
+        const catalogEdit = catalogDraft !== savedCatalog.content
+          ? { content: catalogDraft, expectedHash: savedCatalog.hash } : undefined;
+        if (!Object.keys(languages).length && !changedUi.length && !catalogEdit) {
+          setNotice('Aucune modification à enregistrer');
+          return;
+        }
+        const result = await api<{sets: StateSet[]; ui: UiSnapshot[]; catalog: string; catalogHash: string; revision?: string}>(
+          '/api/save', { method: 'POST', body: JSON.stringify({ languages, ui, catalog: catalogEdit }) });
+        setSets(previous => previous.map(entry => Object.hasOwn(languages, entry.set.id)
+          ? result.sets.find(item => item.set.id === entry.set.id) || entry : entry));
+        setDrafts(previous => Object.fromEntries(Object.entries(previous)
+          .filter(([id]) => !Object.hasOwn(languages, id) || hasNewerDraft(documentRevisions.current[id], submitted[id]))));
+        setRawDrafts(previous => Object.fromEntries(Object.entries(previous)
+          .filter(([id]) => !Object.hasOwn(languages, id) || hasNewerDraft(documentRevisions.current[id], submitted[id]))));
+        if (changedUi.length) {
+          setUiSnapshots(previous => previous.map(file => Object.hasOwn(ui.documents, file.id)
+            ? result.ui.find(item => item.id === file.id) || file : file));
+          if (!hasNewerDraft(uiRevision.current, submittedUi)) {
+            setUiHistory([]);
+            setUiFuture([]);
+          }
+        }
+        if (catalogEdit) {
+          setSavedCatalog({ content: result.catalog, hash: result.catalogHash });
+          if (!hasNewerDraft(catalogRevision.current, submittedCatalog)) {
+            setCatalogText(result.catalog);
+            setCatalog(parse(result.catalog));
+          }
+        }
+        setSavedRevision(result.revision);
+        setNotice('Modifications enregistrées');
       } catch (error) {
-        setNotice(`Application impossible, brouillon conservé : ${errorMessage(error)}`);
+        setNotice('Enregistrement impossible, brouillons conservés : ' + errorMessage(error));
       } finally {
         setApplying(false);
       }
     });
   };
 
-  const applyLiveResult = (result: LiveResult, savedLabel: string) => {
-    setLive({ available: result.available && !result.errors.length, message: result.errors.length ? result.errors.join(' · ') : 'Jeu synchronisé' });
-    if (result.updatedContainers > 0 && !result.errors.length) {
-      setNotice(`${savedLabel} et rechargé dans ${result.updatedContainers} serveur(s)`);
-    } else if (result.errors.length) {
-      setNotice(`${savedLabel}, mise à jour en jeu incomplète : ${result.errors.join(' · ')}`);
-    } else setNotice(`${savedLabel} ; aucun serveur actif à recharger`);
+  const reload = async () => {
+    if (!savedRevision) return;
+    await runExclusive(applicationInFlight, async () => {
+      setApplying(true);
+      try {
+        const result = await api<LiveResult>('/api/reload', {
+          method: 'POST', body: JSON.stringify({ revision: savedRevision }),
+        });
+        setLive({ available: result.available, message: result.errors.join(' · ') || 'Jeu synchronisé' });
+        if (result.errors.length) setNotice('Rechargement incomplet : ' + result.errors.join(' · '));
+        else {
+          setSavedRevision(undefined);
+          setNotice('Serveurs rechargés : ' + result.containers.join(', '));
+        }
+      } catch (error) {
+        setNotice('Rechargement impossible : ' + errorMessage(error));
+      } finally {
+        setApplying(false);
+      }
+    });
   };
 
   const mutateUi = (mutation: (copy: Record<string, any>) => void) => {
@@ -349,82 +448,9 @@ function App() {
     setUiDocuments(next); setUiFuture(future => future.slice(1));
   };
 
-  const applyUi = async () => {
-    if (!docs || !snapshots) return;
-    const draft = docs;
-    const baseSnapshots = snapshots;
-    const selectedSet = sets[setIndex];
-    const uiDraft = structuredClone(uiDocuments);
-    const baseUiSnapshots = uiSnapshots;
-    const submittedDocumentRevision = documentRevision.current;
-    const submittedUiRevision = uiRevision.current;
-    let savedAny = false;
-    await runExclusive(applicationInFlight, async () => {
-      setApplying(true);
-      try {
-        const uiSerialized = Object.fromEntries(baseUiSnapshots.map(file => [file.id, stringify(uiDraft[file.id], { lineWidth: 0 })]));
-        for (const file of baseUiSnapshots) {
-          const validation = await api<{errors: string[]}>('/api/ui/validate', { method: 'POST', body: JSON.stringify({ type: file.type, content: uiSerialized[file.id] }) });
-          if (validation.errors.length) { setNotice(validation.errors.join(' · ')); return; }
-        }
-        const changed = baseUiSnapshots.filter(file => JSON.stringify(parse(file.content)) !== JSON.stringify(uiDraft[file.id]));
-        const languagesChanged = locales.some(locale => JSON.stringify(draft[locale].toJSON()) !== JSON.stringify(parse(baseSnapshots[locale].content)));
-        if (!changed.length && !languagesChanged) { setNotice('Aucune modification à appliquer'); return; }
-        const summary = [...changed.map(file => `• ${file.id}`), ...(languagesChanged ? ['• titres traduits'] : [])];
-        if (!window.confirm(`Appliquer et recharger ${summary.length} modification(s) ?\n\n${summary.join('\n')}`)) return;
-        setNotice('Enregistrement et rechargement en cours…');
-        let updatedContainers = 0;
-        const liveErrors: string[] = [];
-        let liveAvailable = false;
-        if (languagesChanged) {
-          if (!(await validate(draft))) return;
-          const languageResult = await api<{files: Record<Locale, FileSnapshot>; live: LiveResult}>('/api/apply', { method: 'POST', body: JSON.stringify({
-            set: selectedSet.set,
-            expectedHashes: Object.fromEntries(locales.map(locale => [locale, baseSnapshots[locale].hash])),
-            documents: Object.fromEntries(locales.map(locale => [locale, serialize(draft[locale])])),
-          }) });
-          savedAny = true;
-          setSnapshots(languageResult.files);
-          if (!hasNewerDraft(documentRevision.current, submittedDocumentRevision)) {
-            setDocs(documents(languageResult.files));
-          }
-          setSets(currentSets => currentSets.map(entry => entry.set.id === selectedSet.set.id ? { ...entry, files: languageResult.files } : entry));
-          liveAvailable ||= languageResult.live.available;
-          updatedContainers = Math.max(updatedContainers, languageResult.live.updatedContainers);
-          liveErrors.push(...languageResult.live.errors);
-        }
-        if (changed.length) {
-          const payload = uiApplicationPayload(baseUiSnapshots, uiSerialized, changed.map(file => file.id));
-          const result = await api<{ui: UiSnapshot[]; live: LiveResult}>('/api/ui/apply', { method: 'POST', body: JSON.stringify({
-            expectedHashes: payload.expectedHashes, documents: payload.documents,
-          }) });
-          savedAny = true;
-          setUiSnapshots(result.ui);
-          if (!hasNewerDraft(uiRevision.current, submittedUiRevision)) {
-            setUiDocuments(Object.fromEntries(result.ui.map(file => [file.id, parse(file.content)])));
-          }
-          liveAvailable ||= result.live.available;
-          updatedContainers = Math.max(updatedContainers, result.live.updatedContainers);
-          liveErrors.push(...result.live.errors);
-        }
-        const newerDraft = hasNewerDraft(documentRevision.current, submittedDocumentRevision)
-          || hasNewerDraft(uiRevision.current, submittedUiRevision);
-        if (!hasNewerDraft(uiRevision.current, submittedUiRevision)) {
-          setUiHistory([]); setUiFuture([]);
-        }
-        applyLiveResult({ available: liveAvailable, updatedContainers, containers: [], errors: liveErrors },
-          newerDraft ? 'Interfaces enregistrées (brouillon plus récent conservé)' : 'Interfaces enregistrées');
-      } catch (error) {
-        setNotice(`${savedAny ? 'Application partielle' : 'Application impossible'}, brouillon restant conservé : ${errorMessage(error)}`);
-      } finally {
-        setApplying(false);
-      }
-    });
-  };
-
   const validateUi = async () => {
     try {
-      const serialized = Object.fromEntries(uiSnapshots.map(file => [file.id, stringify(uiDocuments[file.id], { lineWidth: 0 })]));
+      const serialized = Object.fromEntries(uiSnapshots.map(file => [file.id, serializeManifest(file.content, uiDocuments[file.id])]));
       const errors: string[] = [];
       for (const file of uiSnapshots) {
         const result = await api<{errors: string[]}>('/api/ui/validate', { method: 'POST', body: JSON.stringify({ type: file.type, content: serialized[file.id] }) });
@@ -450,38 +476,39 @@ function App() {
     if (!docs) return;
     const key = window.prompt('Nouveau nom complet', selected);
     if (!key || key === selected) return;
-    translationRevision.current += 1; setTranslationJob(null); setTranslationPhase('idle');
     mutate(copy => locales.forEach(locale => rename(copy[locale], selected, key)));
     setSelected(key);
   };
 
   const deleteKey = () => {
     if (!docs || !window.confirm(`Supprimer ${selected} dans les quatre langues ?`)) return;
-    translationRevision.current += 1; setTranslationJob(null); setTranslationPhase('idle');
     mutate(copy => locales.forEach(locale => copy[locale].deleteIn(selected.split('.'))));
     setSelected('');
   };
 
   const updateEntry = (change: Record<string, unknown>) => {
     const identity = `${sets[setIndex].set.id}:${selected}`;
-    const next = { ...catalog, entries: { ...(catalog.entries || {}), [identity]: { ...(catalog.entries?.[identity] || {}), ...change } } };
-    setCatalog(next); setCatalogText(stringify(next));
-  };
-
-  const saveCatalog = async () => {
-    const parsed = parse(catalogText);
-    await api('/api/catalog', { method: 'POST', body: JSON.stringify({ content: catalogText }) });
-    setCatalog(parsed); setNotice('Glossaire et contextes enregistrés');
+    try {
+      const current = (parse(catalogText) || {}) as typeof catalog;
+      const next = { ...current, entries: { ...current.entries, [identity]: { ...current.entries?.[identity], ...change } } };
+      setCatalogText(serializeManifest(catalogText, next));
+      setCatalog(next);
+      catalogRevision.current += 1;
+    } catch (error) {
+      setNotice('Catalogue invalide : ' + errorMessage(error));
+    }
   };
 
   const saveProtectedTerms = async (terms: string[]) => {
     try {
-      const next = withProtectedTerms(catalog, terms);
-      const content = stringify(next);
-      await api('/api/catalog', { method: 'POST', body: JSON.stringify({ content }) });
-      setCatalog(next); setCatalogText(content); setNotice('Liste des chaînes protégées enregistrée');
+      const current = parse(catalogText);
+      const next = withProtectedTerms(current, terms);
+      catalogRevision.current += 1;
+      setCatalog(next);
+      setCatalogText(serializeManifest(catalogText, next));
+      setNotice('Liste modifiée, enregistrement en attente');
     } catch (error) {
-      setNotice(`Enregistrement impossible : ${errorMessage(error)}`);
+      setNotice('Catalogue invalide : ' + errorMessage(error));
       throw error;
     }
   };
@@ -491,10 +518,14 @@ function App() {
     <header><div><strong>TROPICUBE</strong><span>Éditeur de langues</span></div><div className="actions">
       <span className={provider ? 'status ok' : 'status'}>{provider ? 'LibreTranslate prêt' : 'Traduction hors ligne'}</span>
       <span title={live.message} className={live.available ? 'status ok' : 'status'}>{live.available ? 'Jeu connecté' : 'Jeu hors ligne'}</span>
-      {mode !== 'placeholders' && mode !== 'protected' && <><button disabled={applying} onClick={() => void (mode === 'texts' ? validate() : validateUi())}>Valider</button><button className="primary" disabled={translationBusy || applying} title={translationBusy ? 'Attendez la fin de la traduction automatique' : applying ? 'Une application est déjà en cours' : undefined} onClick={mode === 'texts' ? apply : applyUi}>{applying ? 'Application…' : 'Appliquer'}</button></>}
+      {mode !== 'placeholders' && mode !== 'protected' && <button disabled={applying}
+        onClick={() => void (mode === 'texts' ? validate() : validateUi())}>Valider</button>}
+      <button className="primary" disabled={applying || !dirty} onClick={() => void save()}>{applying ? 'En cours…' : 'Enregistrer'}</button>
+      {savedRevision && <button disabled={applying} onClick={() => void reload()}>Recharger en jeu</button>}
+      {dirty && <span>Modifications à enregistrer</span>}
     </div></header>
     <section className="toolbar">
-      <div className="mode-tabs">{(['texts','scoreboards','tablists','menus','placeholders','protected'] as EditorMode[]).map(item => <button className={mode === item ? 'active' : ''} key={item} onClick={() => { setMode(item); setSearch(''); }}>{item === 'texts' ? 'Textes' : item === 'scoreboards' ? 'Scoreboards' : item === 'tablists' ? 'Tablists' : item === 'menus' ? 'Menus' : item === 'protected' ? `Ne pas traduire (${normalizeProtectedTerms(catalog.protectedTerms).length})` : `Placeholders (${placeholders.length})`}</button>)}</div>
+      <div className="mode-tabs">{(['texts','scoreboards','tablists','menus','placeholders','protected'] as EditorMode[]).map(item => <button className={mode === item ? 'active' : ''} key={item} onClick={() => selectMode(item)}>{item === 'texts' ? 'Textes' : item === 'scoreboards' ? 'Scoreboards' : item === 'tablists' ? 'Tablists' : item === 'menus' ? 'Menus' : item === 'protected' ? `Ne pas traduire (${normalizeProtectedTerms(catalog.protectedTerms).length})` : `Placeholders (${placeholders.length})`}</button>)}</div>
       {mode === 'texts' && <select value={setIndex} onChange={event => setSetIndex(Number(event.target.value))}>{sets.map((entry, index) => <option key={entry.set.id} value={index}>{entry.set.id}</option>)}</select>}
       {(mode === 'scoreboards' || mode === 'tablists' || mode === 'menus') && <><button disabled={!uiHistory.length} onClick={undoUi}>Annuler</button><button disabled={!uiFuture.length} onClick={redoUi}>Rétablir</button></>}
       {mode === 'texts' && <>
@@ -504,7 +535,7 @@ function App() {
       <input aria-label={searchMode === 'key' ? 'Rechercher par clé' : 'Rechercher par texte'}
         placeholder={searchMode === 'key' ? 'Rechercher une clé…' : 'Rechercher dans les traductions…'}
         value={search} onChange={event => setSearch(event.target.value)} />
-      <button onClick={createKey}>+ Clé</button><button onClick={() => setRaw(!raw)}>{raw ? 'Édition structurée' : 'YAML français'}</button>
+      <button onClick={createKey}>+ Clé</button><button onClick={() => { if (!raw || rawDraft === undefined || !parseDocument(rawDraft).errors.length) setRaw(!raw); }}>{raw ? 'Édition structurée' : 'YAML français'}</button>
       </>}
       {mode === 'placeholders' && <input aria-label="Rechercher un placeholder" placeholder="Rechercher un placeholder, un module ou une clé…" value={search} onChange={event => setSearch(event.target.value)} />}
       <span className="notice">{notice}</span>
@@ -517,19 +548,17 @@ function App() {
       <section className="editor">
         {mode === 'placeholders' ? <PlaceholderEditor placeholder={placeholder} />
         : mode === 'protected' ? <ProtectedTermsEditor terms={normalizeProtectedTerms(catalog.protectedTerms)} save={saveProtectedTerms} />
-        : mode === 'scoreboards' && selectedSurface ? <ScoreboardEditor surface={selectedSurface} variant={selectedVariant} setVariant={setSelectedVariant} mutate={mutateUi} docs={docs} editLocalized={editLocalized} />
-        : mode === 'tablists' && selectedSurface ? <TablistEditor surface={selectedSurface} variant={selectedVariant} setVariant={setSelectedVariant} mutate={mutateUi} docs={docs} editLocalized={editLocalized} />
+        : mode === 'scoreboards' && selectedSurface ? <ScoreboardEditor surface={selectedSurface} variant={selectedVariant} setVariant={setSelectedVariant} mutate={mutateUi} docs={docs} editLocalized={editLocalized} translationControls={translationControls} />
+        : mode === 'tablists' && selectedSurface ? <TablistEditor surface={selectedSurface} variant={selectedVariant} setVariant={setSelectedVariant} mutate={mutateUi} docs={docs} editLocalized={editLocalized} translationControls={translationControls} />
         : mode === 'menus' && selectedSurface ? <MenuEditor surface={selectedSurface} selectedButton={selectedButton} setSelectedButton={setSelectedButton} mutate={mutateUi} />
-        : raw ? <textarea className="raw" value={serialize(docs.fr)} onChange={event => { translationRevision.current += 1; setTranslationJob(null); setTranslationPhase('idle'); mutate(copy => { copy.fr = documents({ ...snapshots, fr: { ...snapshots.fr, content: event.target.value } }).fr; }); }} /> : <>
+        : raw && mode === 'texts' ? <textarea className="raw" value={rawDraft ?? serialize(docs.fr)}
+            onChange={event => editRaw(event.target.value)} /> : <>
           <div className="keyline"><h2>{selected}</h2><button onClick={renameKey}>Renommer</button><button className="danger" onClick={deleteKey}>Supprimer</button></div>
           <label>Français</label><textarea ref={frenchEditor} value={editableValue(current)} onChange={event => editFrench(event.target.value)} />
-          <div className={`translation-flow ${provider ? translationPhase : 'offline'}`}><span />
-            <div><strong>{!provider ? 'Traduction hors ligne' : translationPhase === 'waiting' ? 'Traduction programmée' : translationPhase === 'translating' ? 'Traduction en cours' : translationPhase === 'done' ? 'Traductions actualisées' : translationPhase === 'error' ? 'Échec de la traduction' : 'Traduction automatique active'}</strong>
-              <small>{provider ? 'EN, DE et ES sont régénérés depuis le français après 800 ms sans frappe.' : 'Le français reste modifiable ; démarrez LibreTranslate pour actualiser EN, DE et ES.'}</small></div>
-          </div>
+          {translationControls(selected)}
           <p className="edit-hint">Entrée insère un saut de ligne. Les traductions restent modifiables manuellement.</p>
           <div className="translations">
-            {(['en','de','es'] as Locale[]).map(locale => <div key={locale}><div className="locale"><b>{locale.toUpperCase()}</b><small>Automatique</small></div>
+            {(['en','de','es'] as Locale[]).map(locale => <div key={locale}><div className="locale"><b>{locale.toUpperCase()}</b></div>
               <textarea value={editableValue(value(docs[locale], selected))}
                 onChange={event => editLocalized(locale, selected, value(docs[locale], selected), event.target.value)} /></div>)}
           </div>
@@ -545,7 +574,7 @@ function App() {
         : <div className={`frame ${context}`}><Rendered node={preview} /></div>}
         {mode === 'texts' && <>
         {!!placeholderIds.length && <div className="samples"><b>Exemples des placeholders</b>{placeholderIds.map(id => <label key={id}>{`{${id}}`}<input value={catalog.entries?.[`${sets[setIndex].set.id}:${selected}`]?.placeholders?.[id] || `Valeur ${id}`} onChange={event => updateEntry({ placeholders: { ...(catalog.entries?.[`${sets[setIndex].set.id}:${selected}`]?.placeholders || {}), [id]: event.target.value } })} /></label>)}</div>}
-        <details className="catalog"><summary>Glossaire et métadonnées</summary><textarea value={catalogText} onChange={event => setCatalogText(event.target.value)} /><button onClick={saveCatalog}>Enregistrer le catalogue</button></details>
+        <details className="catalog"><summary>Glossaire et métadonnées</summary><textarea value={catalogText} onChange={event => { catalogRevision.current += 1; setCatalogText(event.target.value); }} /></details>
         {!!diagnostics.length && <div className="diagnostics">{diagnostics.map((item, index) => <p key={index}><b>{item.language}:{item.key}</b> {item.message}</p>)}</div>}
         </>}
       </section>
@@ -593,7 +622,7 @@ function ProtectedTermsEditor({ terms, save }: { terms: string[]; save: (terms: 
   </div>;
 }
 
-function TablistEditor({ surface, variant, setVariant, mutate, docs, editLocalized }: { surface: any; variant: string; setVariant: (value: string) => void; mutate: (fn: (copy: Record<string, any>) => void) => void; docs: Docs; editLocalized: EditLocalized }) {
+function TablistEditor({ surface, variant, setVariant, mutate, docs, editLocalized, translationControls }: { surface: any; variant: string; setVariant: (value: string) => void; mutate: (fn: (copy: Record<string, any>) => void) => void; docs: Docs; editLocalized: EditLocalized; translationControls: (key: string) => React.ReactNode }) {
   const definition = surface.definition;
   const selected = definition.variants?.[variant];
   if (!selected) return <p className="empty-editor">Aucune variante de tablist.</p>;
@@ -604,7 +633,7 @@ function TablistEditor({ surface, variant, setVariant, mutate, docs, editLocaliz
         const translationKey = selected[field];
         const currentText = value(docs[locale], translationKey);
         return <label key={locale}>{locale.toUpperCase()}<textarea value={editableValue(currentText)} onChange={event => editLocalized(locale, translationKey, currentText, event.target.value)} /></label>;
-      })}</div>
+      })}</div>{translationControls(selected[field])}
     </section>)}
   </div>;
 }
@@ -625,7 +654,7 @@ function PlaceholderPreview({ placeholder }: { placeholder?: PlaceholderSummary 
   return <div className="placeholder-card"><code>{`{${placeholder.name}}`}</code><p>{placeholder.description}</p><span>Exemple</span><strong>{placeholderSample(placeholder.name)}</strong><small>Valeur texte échappée avant insertion MiniMessage</small></div>;
 }
 
-function ScoreboardEditor({ surface, variant, setVariant, mutate, docs, editLocalized }: { surface: any; variant: string; setVariant: (value: string) => void; mutate: (fn: (copy: Record<string, any>) => void) => void; docs: Docs; editLocalized: EditLocalized }) {
+function ScoreboardEditor({ surface, variant, setVariant, mutate, docs, editLocalized, translationControls }: { surface: any; variant: string; setVariant: (value: string) => void; mutate: (fn: (copy: Record<string, any>) => void) => void; docs: Docs; editLocalized: EditLocalized; translationControls: (key: string) => React.ReactNode }) {
   const [editingLine, setEditingLine] = useState<number | null>(null);
   const definition = surface.definition;
   const lines: any[] = definition.variants?.[variant]?.lines || [];
@@ -637,12 +666,12 @@ function ScoreboardEditor({ surface, variant, setVariant, mutate, docs, editLoca
       const titleKey = definition['title-key'];
       const currentTitle = value(docs[locale], titleKey);
       return <label key={locale}>{locale.toUpperCase()}<textarea rows={2} value={editableValue(currentTitle)} onChange={event => editLocalized(locale, titleKey, currentTitle, event.target.value)} /></label>;
-    })}</div>
+    })}</div>{translationControls(definition['title-key'])}
     <div className="line-list">{lines.map((line,index) => <div className="line-row" draggable key={index} onDragStart={event => event.dataTransfer.setData('text/plain',String(index))} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const from=Number(event.dataTransfer.getData('text/plain')); if (Number.isInteger(from) && from !== index) move(from,index-from); }}><span title="Glisser pour déplacer">↕ {index + 1}</span>{line.blank ? <i>Ligne vide</i> : <input value={line.key} onChange={event => { const next = [...lines]; next[index] = { key: event.target.value }; updateLines(next); }} />}{line.blank ? <span /> : <button title="Éditer le texte" onClick={() => setEditingLine(editingLine === index ? null : index)}>✎</button>}<button onClick={() => move(index,-1)}>↑</button><button onClick={() => move(index,1)}>↓</button><button className="danger" onClick={() => { updateLines(lines.filter((_,i) => i !== index)); setEditingLine(null); }}>×</button>
       {!line.blank && editingLine === index && <div className="scoreboard-line-translations">{locales.map(locale => {
         const currentText = value(docs[locale], line.key);
         return <label key={locale}>{locale.toUpperCase()}<textarea value={editableValue(currentText)} onChange={event => editLocalized(locale, line.key, currentText, event.target.value)} /></label>;
-      })}</div>}
+      })}{translationControls(line.key)}</div>}
     </div>)}</div>
     <div className="surface-actions"><button disabled={lines.length >= 15} onClick={() => { const key = window.prompt('Clé de traduction de la nouvelle ligne'); if (key) updateLines([...lines,{key}]); }}>+ Texte</button><button disabled={lines.length >= 15} onClick={() => updateLines([...lines,{blank:true}])}>+ Ligne vide</button><span>{lines.length}/15 lignes</span></div>
   </div>;

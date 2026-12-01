@@ -29,6 +29,10 @@ class LanguageEditorApplicationTest {
         for (String language : LanguageFiles.LANGUAGES) {
             Files.writeString(languages.resolve(language + ".yml"), "message: Initial\n");
         }
+        Path catalog = repository.resolve("tools/language-editor/catalog.yml");
+        Files.createDirectories(catalog.getParent());
+        Files.writeString(catalog, "entries: {}\n");
+        String catalogHash = LanguageFiles.hash(Files.readString(catalog));
         var files = new LanguageFiles(repository);
         var set = files.discover().getFirst();
         Map<String, String> hashes = new java.util.HashMap<>();
@@ -36,19 +40,23 @@ class LanguageEditorApplicationTest {
         HttpServer server = LanguageEditorApplication.createServer(repository, 0);
         server.start();
         try (HttpClient client = HttpClient.newHttpClient()) {
-            URI address = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/apply");
+            URI address = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/save");
             var requests = java.util.stream.Stream.of("First", "Second").map(text -> {
                 Map<String, String> documents = new java.util.HashMap<>();
                 LanguageFiles.LANGUAGES.forEach(language -> documents.put(language, "message: " + text + "\n"));
                 return client.sendAsync(HttpRequest.newBuilder(address).timeout(Duration.ofSeconds(5))
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(Map.of(
-                                "set", set, "expectedHashes", hashes, "documents", documents)))).build(),
+                                "languages", Map.of(set.id(), Map.of("expectedHashes", hashes, "documents", documents)),
+                                "catalog", Map.of("expectedHash", catalogHash, "content", "edition: " + text + "\n"))))).build(),
                         HttpResponse.BodyHandlers.ofString());
             }).toList();
             assertEquals(Set.of(200, 409), Set.of(requests.getFirst().join().statusCode(),
                     requests.getLast().join().statusCode()));
-            assertEquals(1, files.read(set).values().stream().map(LanguageFiles.FileSnapshot::content).distinct().count());
+            var saved = files.read(set);
+            assertEquals(1, saved.values().stream().map(LanguageFiles.FileSnapshot::content).distinct().count());
+            String edition = Files.readString(catalog).strip().substring("edition: ".length());
+            assertEquals("message: " + edition + "\n", saved.get("fr").content());
         } finally {
             server.stop(0);
         }

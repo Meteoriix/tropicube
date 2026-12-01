@@ -7,7 +7,7 @@ export const locales: Locale[] = ['fr', 'en', 'de', 'es'];
 export interface FileSnapshot { content: string; hash: string }
 export interface LanguageSet { id: string; sourceDirectory: string; mirrorDirectory?: string }
 export interface StateSet { set: LanguageSet; files: Record<Locale, FileSnapshot> }
-export interface Diagnostic { language: Locale; key: string; code: string; message: string }
+export interface Diagnostic { language: Locale; key: string; code: string; message: string; warning?: boolean }
 export interface PlaceholderReference { set: string; key: string }
 export interface PlaceholderSummary { name: string; description: string; references: PlaceholderReference[] }
 export type LanguageDocuments = Record<Locale, Document>;
@@ -60,6 +60,37 @@ export function valueFromEditor(current: string | string[], edited: string): str
 
 export function serialize(document: Document): string {
   return document.toString({ lineWidth: 0, doubleQuotedAsJSON: true });
+}
+
+/** Reuses unchanged YAML nodes so structured edits preserve adjacent comments. */
+export function serializeManifest(source: string, edited: Record<string, unknown>): string {
+  const document: Document = parseDocument(source);
+  const apply = (path: string[], previous: any, next: any): void => {
+    if (JSON.stringify(previous) === JSON.stringify(next)) return;
+    if (previous && next && typeof previous === 'object' && typeof next === 'object'
+        && !Array.isArray(previous) && !Array.isArray(next)) {
+      for (const key of Object.keys(previous)) {
+        if (!Object.hasOwn(next, key)) document.deleteIn([...path, key]);
+      }
+      for (const [key, value] of Object.entries(next)) apply([...path, key], previous[key], value);
+      return;
+    }
+    if (Array.isArray(previous) && Array.isArray(next)) {
+      const current = document.getIn(path, true);
+      if (isSeq(current)) {
+        const remaining = current.items.map((node, index) => ({ node, value: JSON.stringify(previous[index]) }));
+        current.items = next.map(item => {
+          const index = remaining.findIndex(entry => entry.value === JSON.stringify(item));
+          return index >= 0 ? remaining.splice(index, 1)[0].node : document.createNode(item);
+        });
+        return;
+      }
+    }
+    if (path.length) document.setIn(path, next);
+    else document.contents = document.createNode(next);
+  };
+  apply([], document.toJSON(), edited);
+  return serialize(document);
 }
 
 export function filterKeys(documents: LanguageDocuments, search: string, mode: SearchMode): string[] {
