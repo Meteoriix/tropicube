@@ -119,7 +119,8 @@ class OperationsTest(unittest.TestCase):
             return ""
 
         with tempfile.TemporaryDirectory() as temporary, patch.object(ops, "state_dir", return_value=Path(temporary)), \
-                patch.object(ops, "docker", side_effect=docker), patch.object(ops.time, "sleep"):
+                patch.object(ops, "docker", side_effect=docker), patch.object(ops.time, "sleep"), \
+                patch.object(ops, "require_network_maintenance"):
             releases = Path(temporary) / "releases"
             releases.mkdir()
             manifest = {
@@ -127,8 +128,29 @@ class OperationsTest(unittest.TestCase):
                 "static_previous": {name: "sha256:" + name for name in ops.STATIC_SERVICES},
             }
             ops.write_json(releases / "20260917-120000.json", manifest)
-            with self.assertRaises(RuntimeError):
+            with self.assertRaisesRegex(RuntimeError, "Dynamic backends"):
                 ops.rollback("20260917-120000")
+        self.assertFalse(any(call[0] == "tag" for call in calls))
+
+    def test_unconfirmed_maintenance_records_failure_before_retagging(self):
+        calls = []
+
+        def docker(*args, **kwargs):
+            calls.append(args)
+            if args[:2] == ("compose", "config"):
+                return json.dumps({"services": {name: {"image": name} for name in ops.STATIC_SERVICES}})
+            if args[0] == "ps":
+                return "velocity"
+            return "sha256:test"
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(ops, "state_dir", return_value=Path(temporary)), \
+                patch.object(ops, "docker", side_effect=docker), patch.object(ops, "validate_backup_configuration"), \
+                patch.object(ops, "redis", side_effect=["PONG", ""]):
+            with self.assertRaisesRegex(RuntimeError, "retry activation"):
+                ops.activate("20260917-120000", True)
+            manifest = json.loads((Path(temporary) / "releases" / "20260917-120000.json").read_text())
+            self.assertEqual("failed_before_tags", manifest["state"])
+            self.assertEqual("maintenance", manifest["phase"])
         self.assertFalse(any(call[0] == "tag" for call in calls))
 
     def test_failed_backup_never_replaces_last_success(self):

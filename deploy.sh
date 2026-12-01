@@ -12,7 +12,7 @@ usage() {
   cat <<'EOF'
 Usage: ./deploy.sh [options]
 
-Requires: Bash 4+, Java 25, Maven, Docker Engine with Compose v2, and Python 3.
+Requires: Bash 4+, Java 25, Docker Engine with Compose v2, and Python 3.
 
 Options:
   --skip-tests       Skip unit tests during the Maven build
@@ -84,7 +84,6 @@ raise SystemExit(0 if 1 <= port <= 65535 else 1)
 PY
 }
 
-if ! $only_images; then require_command mvn; fi
 require_command docker
 if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
   python_command=(python3)
@@ -107,7 +106,7 @@ if ! $only_images; then
   step 'Building plugins (Maven)...'
   mvn_args=(clean package --batch-mode --no-transfer-progress -T 1C)
   if $skip_tests; then mvn_args+=(-DskipTests); fi
-  mvn "${mvn_args[@]}" || fail 'Maven build failed.'
+  bash ./mvnw "${mvn_args[@]}" || fail 'Maven build failed.'
 fi
 
 step 'Distributing verified JARs...'

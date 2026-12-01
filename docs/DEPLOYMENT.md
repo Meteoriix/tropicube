@@ -12,7 +12,7 @@ Le profil Compose facultatif `language-editor` démarre LibreTranslate sur local
 
 - machine x86-64 ou ARM64 supportée par les images utilisées ;
 - Java JDK 25 sur le `PATH` ;
-- Maven 3.9 ou plus récent ;
+- Maven Wrapper épinglé à 3.9.11 ;
 - Docker Engine récent et daemon démarré ;
 - plugin Docker Compose v2 (`docker compose`, pas l'ancien binaire `docker-compose`) ;
 - ports hôte `25565/tcp`, `${BEDROCK_PORT:-19132}/udp`, `3306`, `6379`, et éventuellement `8080`/`8081`, disponibles ;
@@ -31,7 +31,7 @@ Vérification :
 
 ```powershell
 java -version
-mvn -version
+.\mvnw.cmd --version
 docker info
 docker compose version
 ```
@@ -53,7 +53,7 @@ Vérification :
 
 ```bash
 java -version
-mvn -version
+./mvnw --version
 docker info
 docker compose version
 python3 --version
@@ -120,7 +120,7 @@ Le premier `docker compose up` télécharge MySQL, Redis, le proxy de socket et 
 | Vérifie Maven quand une compilation est demandée | oui | oui | oui |
 | Vérifie Docker, le daemon et Compose v2 | oui | oui | oui |
 | Valide Compose et les variables `.env` obligatoires | oui | oui | oui |
-| `mvn clean package -T 1C` | oui | oui | oui |
+| `mvnw clean package -T 1C` | oui | oui | oui |
 | Tests actifs par défaut | oui | oui | oui |
 | Exige exactement un JAR ombré par module | oui | oui | oui |
 | Refuse un artefact périmé avec `OnlyImages` | oui | oui | oui |
@@ -148,8 +148,7 @@ Différence de prérequis : Bash délègue la lecture des ZIP et la validation Y
 
 `ValidateOnly` ne modifie aucun conteneur ni image, mais peut copier des JAR sous `dockerfiles/plugins` et remplacer les traductions de déploiement par leurs sources. `OnlyImages` n'est accepté que si aucun POM ou fichier source dépendant n'est plus récent que son artefact.
 
-Les traductions embarquées de Core et Velocity sont les sources de vérité. Un build Maven les
-recopie pendant `process-resources`, et chaque déploiement répète la copie avec un contrôle
+Les traductions embarquées de Core et Velocity sont les sources de vérité. La CI vérifie leur parité, et chaque déploiement effectue la copie avec un contrôle
 d'intégrité, y compris en mode `OnlyImages`. Toute modification faite uniquement sous
 `dockerfiles/configs/*/languages` sera donc écrasée ; modifier le fichier correspondant sous
 `src/main/resources/languages`.
@@ -413,3 +412,9 @@ Références : [profilage Paper](https://docs.papermc.io/paper/profiling/), [jou
 ## Lot Profil et personnalisation
 
 Livrer Core et Lobby ensemble après `mvnw verify`. V009 crée les tables de cosmétiques sans attribuer d'équipement ni toucher aux soldes existants. Les migrations historiques restent inchangées ; conserver les tables d'empreintes. Les langues utilisent des feuilles à deux niveaux (`cosmetics.name-breeze`, etc.), compatibles avec les merges PowerShell/Bash. Ne pas créer un sous-arbre `names` dans une langue locale. `cosmetics.yml` est copié avec les ressources Core ; les réglages de rendu sont dans la configuration Lobby. Aucun nouveau conteneur, port, secret, JAR tiers ou pack n'est requis.
+
+## Qualification du lot de fiabilité
+
+Livrer Core, Lobby, Velocity et les deux jeux ensemble. V015 est additive et préserve les historiques existants. Avant la production, vérifier sur une pile isolée deux lots classés complets, une reconnexion, une panne SQL à la fin de partie et le nettoyage du conteneur et du volume après rétablissement. Tester le chargement de Fallen Kingdoms. Les 13 fichiers historiques vides sous `entities` et `poi` sont acceptés par le contrôle de dépôt, qui exige un pointeur Git LFS pour chaque région non vide.
+
+Le manifeste d'activation indique la phase et la classe de l'erreur. En cas de `failed_before_tags`, corriger la cause et réessayer avec le même lot et les mêmes tags actifs. Après `changing_tags` ou `failed_after_tags`, vérifier la compatibilité des données et utiliser le rollback. Avant le remplacement, l'outil vérifie que Velocity a persisté la maintenance correspondant au lot et que le délai de drain est écoulé.

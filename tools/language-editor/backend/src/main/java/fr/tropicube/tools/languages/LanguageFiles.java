@@ -32,7 +32,6 @@ final class LanguageFiles {
     private static final Set<String> PROJECT_TAGS = Set.of("sw", "tc");
 
     private final Path repository;
-    private final Yaml yaml = safeYaml();
 
     LanguageFiles(Path repository) {
         this.repository = repository.toAbsolutePath().normalize();
@@ -76,7 +75,7 @@ final class LanguageFiles {
                 continue;
             }
             try {
-                Object loaded = yaml.load(content);
+                Object loaded = safeYaml().load(content);
                 if (!(loaded instanceof Map<?, ?> map)) {
                     diagnostics.add(new Diagnostic(language, "", "invalid-root", "La racine YAML doit être un objet"));
                     continue;
@@ -142,8 +141,8 @@ final class LanguageFiles {
                 originals.put(target, Files.exists(target) ? Files.readAllBytes(target) : null);
                 String language = target.getFileName().toString().substring(0, 2);
                 Path temporary = Files.createTempFile(target.getParent(), ".language-editor-", ".tmp");
-                Files.writeString(temporary, normalize(documents.get(language)), StandardCharsets.UTF_8);
                 temporaries.add(temporary);
+                Files.writeString(temporary, normalize(documents.get(language)), StandardCharsets.UTF_8);
             }
             for (int index = 0; index < targets.size(); index++) {
                 Files.move(temporaries.get(index), targets.get(index), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -161,7 +160,7 @@ final class LanguageFiles {
 
     private void validateValues(String language, Map<String, Object> leaves, List<Diagnostic> diagnostics) {
         leaves.forEach((key, value) -> {
-            List<?> values = value instanceof List<?> list ? list : List.of(value);
+            List<?> values = value instanceof List<?> list ? list : java.util.Collections.singletonList(value);
             for (Object item : values) {
                 if (!(item instanceof String text)) {
                     diagnostics.add(new Diagnostic(language, key, "invalid-value", "Seuls les textes et listes de textes sont acceptés"));

@@ -72,3 +72,7 @@ npm --prefix tools/language-editor/frontend test
 npm --prefix tools/language-editor/frontend run build
 ./mvnw -f tools/language-editor/backend/pom.xml verify
 ```
+
+## Concurrent saves
+
+The editor completes each language or UI manifest save and its live reload as a unit. If another tab already saved the same revision, the server returns HTTP 409. Reload the current version before applying your changes again.

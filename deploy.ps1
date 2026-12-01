@@ -246,9 +246,6 @@ function script:Merge-LangFile([string]$defaultText, [string]$diskPath) {
 }
 
 # ── 0. Prerequisites ──────────────────────────────────────────────────────────
-if (-not $OnlyImages) {
-    if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) { Fail "mvn not found on PATH." }
-}
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Fail "docker not found on PATH." }
 Assert-TotpMasterKey
 Assert-BedrockPort
@@ -264,7 +261,7 @@ if (-not $OnlyImages) {
     Step "Building plugins (Maven)..."
     $mvnArgs = @("clean", "package", "--batch-mode", "--no-transfer-progress", "-T", "1C")
     if ($SkipTests) { $mvnArgs += "-DskipTests" }
-    & mvn @mvnArgs
+    & .\mvnw.cmd @mvnArgs
     if ($LASTEXITCODE -ne 0) { Fail "Maven build failed." }
 }
 

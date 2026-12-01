@@ -253,6 +253,14 @@ def diagnose():
     return 1 if result["alerts"] else 0
 
 
+def require_network_maintenance(reason, *, drained=False):
+    state = json.loads(redis("GET", "tropicube:maintenance:network") or "{}")
+    if state.get("scope") != "network" or state.get("reason") != reason:
+        raise RuntimeError("Velocity did not confirm the requested maintenance")
+    if drained and state.get("deadlineAt", float("inf")) > time.time() * 1000:
+        raise RuntimeError("Maintenance drain deadline has not elapsed")
+
+
 def activate(tag, restart):
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}", tag): raise ValueError("Expected UTC image lot YYYYMMDD-HHMMSS")
     # Resolve the entire lot before any live tag is changed.
@@ -275,26 +283,50 @@ def activate(tag, restart):
                 "static_images": static_target, "static_previous": static_previous,
                 "state": "prepared", "created_at": time.time()}
     path = state_dir() / "releases" / (tag + ".json")
-    if path.exists(): raise ValueError("Release manifest already exists")
-    write_json(path, manifest)
-    running = docker("ps", "--filter", "name=^/tropicube-velocity$", "--format", "{{.ID}}")
-    if running:
-        validate_backup_configuration()
-        if redis("PING") != "PONG": raise RuntimeError("Redis backup authentication unavailable")
-        if not restart: raise ValueError("Cannot activate live tags with --skip-restart; candidate images remain staged")
-        docker("exec", "tropicube-velocity", "rcon-cli", "maintenance network on 1 Infrastructure deployment")
-        # Drain before replacement; the existing command disconnects residual players at its deadline.
-        for _ in range(13): time.sleep(5)
-        backup()
-        docker("compose", "stop", "velocity", timeout=180)
+    if path.exists():
+        existing = json.loads(path.read_text(encoding="utf-8"))
+        resumable = existing["state"] in ("prepared", "failed_before_tags")
+        if not resumable or existing["images"] != target or existing["previous"] != previous:
+            raise ValueError("Release changed or requires rollback before retrying")
+        manifest = existing
+
+    def phase(name):
+        manifest["phase"] = name
+        write_json(path, manifest)
+
+    changed_tags = False
+    drain_reason = "Infrastructure deployment " + tag
+    try:
+        phase("maintenance")
+        running = docker("ps", "--filter", "name=^/tropicube-velocity$", "--format", "{{.ID}}")
+        if running:
+            validate_backup_configuration()
+            if redis("PING") != "PONG": raise RuntimeError("Redis backup authentication unavailable")
+            if not restart: raise ValueError("Cannot activate live tags with --skip-restart")
+            docker("exec", "tropicube-velocity", "rcon-cli", "maintenance network on 1 " + drain_reason)
+            require_network_maintenance(drain_reason)
+            manifest["maintenance_required"] = True
+            phase("drain")
+            for _ in range(13): time.sleep(5)
+            require_network_maintenance(drain_reason, drained=True)
+            phase("backup")
+            backup()
+            phase("stop_proxy")
+            docker("compose", "stop", "velocity", timeout=180)
+        if manifest.get("maintenance_required"):
+            require_network_maintenance(drain_reason, drained=True)
         remaining = docker("ps", "--filter", "label=fr.tropicube.dynamic=true", "--format", "{{.ID}}")
         if remaining: raise RuntimeError("Dynamic backends are still running; stop them before replacing the lot")
-    try:
+        # An interruption after this checkpoint must be treated as a partial transition.
+        manifest["state"] = "changing_tags"
+        phase("tags")
+        changed_tags = True
         for name, image_id in previous.items():
             docker("tag", image_id, f"tropicube-{name}:previous")
         for name, image_id in target.items():
             docker("tag", image_id, f"tropicube-{name}:latest")
         if restart:
+            phase("restart")
             for service in STATIC_SERVICES:
                 docker("compose", "up", "-d", "--no-deps", "--force-recreate", "--wait",
                        "--wait-timeout", "180", service, timeout=240)
@@ -310,31 +342,42 @@ def activate(tag, restart):
                 time.sleep(3)
             else: raise RuntimeError("No ready backend after deployment")
             # Maintenance intentionally survives a restart; clear it only after backend health succeeds.
-            docker("exec", "tropicube-velocity", "rcon-cli", "maintenance network off")
+            if manifest.get("maintenance_required"):
+                require_network_maintenance(drain_reason)
+                docker("exec", "tropicube-velocity", "rcon-cli", "maintenance network off")
+                if redis("GET", "tropicube:maintenance:network"):
+                    raise RuntimeError("Velocity did not confirm that maintenance ended")
         manifest["state"] = "active"
+        manifest.pop("error", None)
+        phase("complete")
+    except Exception as failure:
+        manifest["state"] = "failed_after_tags" if changed_tags else "failed_before_tags"
+        manifest["error"] = type(failure).__name__
         write_json(path, manifest)
-    except Exception:
-        # Never restart an old binary against an unknown schema after a failed deployment.
-        manifest["state"] = "failed"
-        write_json(path, manifest)
-        raise RuntimeError("Activation failed. Network must remain closed; inspect release manifest and schema before rollback") from None
+        recovery = "review schema and rollback" if changed_tags else "resolve the failure and retry activation"
+        raise RuntimeError(f"Activation failed at {manifest['phase']}: {recovery}") from None
 
 
 def rollback(tag):
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}", tag): raise ValueError("Expected UTC image lot YYYYMMDD-HHMMSS")
     path = state_dir() / "releases" / (tag + ".json")
     manifest = json.loads(path.read_text(encoding="utf-8"))
+    if manifest.get("state") in ("prepared", "failed_before_tags"):
+        raise ValueError("Live tags have not changed; retry activation after resolving the failure")
     previous = manifest.get("previous", {})
     static_previous = manifest.get("static_previous", {})
     if set(previous) != set(IMAGES) or set(static_previous) != set(STATIC_SERVICES):
         raise ValueError("Release manifest has no complete rollback image set")
     running = docker("ps", "--filter", "name=^/tropicube-velocity$", "--format", "{{.ID}}")
     if running:
-        docker("exec", "tropicube-velocity", "rcon-cli", "maintenance network on 1 Infrastructure rollback")
+        reason = "Infrastructure rollback " + tag
+        docker("exec", "tropicube-velocity", "rcon-cli", "maintenance network on 1 " + reason)
+        require_network_maintenance(reason)
         for _ in range(13): time.sleep(5)
+        require_network_maintenance(reason, drained=True)
         docker("compose", "stop", "velocity", timeout=180)
-        remaining = docker("ps", "--filter", "label=fr.tropicube.dynamic=true", "--format", "{{.ID}}")
-        if remaining: raise RuntimeError("Dynamic backends are still running; stop them before rollback")
+    remaining = docker("ps", "--filter", "label=fr.tropicube.dynamic=true", "--format", "{{.ID}}")
+    if remaining: raise RuntimeError("Dynamic backends are still running; stop them before rollback")
     for name, image_id in previous.items():
         docker("tag", image_id, f"tropicube-{name}:latest")
     override = {"services": {name: {"image": image_id} for name, image_id in static_previous.items()}}

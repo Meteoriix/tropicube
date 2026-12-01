@@ -1,5 +1,6 @@
 package fr.tropicube.tools.languages;
 
+import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -11,6 +12,8 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,6 +21,38 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LanguageEditorApplicationTest {
     @TempDir
     Path repository;
+
+    @Test
+    void simultaneousEditsOfTheSameRevisionAcceptOnlyOne() throws Exception {
+        Path languages = repository.resolve("test-module/src/main/resources/languages");
+        Files.createDirectories(languages);
+        for (String language : LanguageFiles.LANGUAGES) {
+            Files.writeString(languages.resolve(language + ".yml"), "message: Initial\n");
+        }
+        var files = new LanguageFiles(repository);
+        var set = files.discover().getFirst();
+        Map<String, String> hashes = new java.util.HashMap<>();
+        files.read(set).forEach((language, snapshot) -> hashes.put(language, snapshot.hash()));
+        HttpServer server = LanguageEditorApplication.createServer(repository, 0);
+        server.start();
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            URI address = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/apply");
+            var requests = java.util.stream.Stream.of("First", "Second").map(text -> {
+                Map<String, String> documents = new java.util.HashMap<>();
+                LanguageFiles.LANGUAGES.forEach(language -> documents.put(language, "message: " + text + "\n"));
+                return client.sendAsync(HttpRequest.newBuilder(address).timeout(Duration.ofSeconds(5))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(Map.of(
+                                "set", set, "expectedHashes", hashes, "documents", documents)))).build(),
+                        HttpResponse.BodyHandlers.ofString());
+            }).toList();
+            assertEquals(Set.of(200, 409), Set.of(requests.getFirst().join().statusCode(),
+                    requests.getLast().join().statusCode()));
+            assertEquals(1, files.read(set).values().stream().map(LanguageFiles.FileSnapshot::content).distinct().count());
+        } finally {
+            server.stop(0);
+        }
+    }
 
     @Test
     void staticResponseCompletesWithItsDeclaredBody() throws Exception {

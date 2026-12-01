@@ -8,6 +8,8 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 - Réserve un serveur distinct à chaque lot classé et confirme l'inscription après l'acceptation de Velocity.
 - Dissocie le retour au lobby de la suppression Docker et rejoue les récompenses SheepWars après une interruption.
+- Valide les mises à jour YAML avant remplacement, sérialise les sauvegardes de l'éditeur et vérifie les ressources Docker et Git LFS en CI.
+- Utilise Maven Wrapper au déploiement et distingue les échecs avant et après le basculement des tags.
 
 ### 2026-09-30
 

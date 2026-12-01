@@ -1,7 +1,5 @@
 package fr.tropicube.tools.languages;
 
-import org.yaml.snakeyaml.Yaml;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,7 +20,6 @@ final class UiFiles {
     private static final java.util.regex.Pattern MATERIAL = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]*");
 
     private final Path repository;
-    private final Yaml yaml = LanguageFiles.safeYaml();
 
     UiFiles(Path repository) {
         this.repository = repository.toAbsolutePath().normalize();
@@ -49,7 +46,7 @@ final class UiFiles {
         List<String> errors = new ArrayList<>();
         Object loaded;
         try {
-            loaded = yaml.load(content);
+            loaded = LanguageFiles.safeYaml().load(content);
         } catch (RuntimeException failure) {
             return List.of("YAML invalide : " + failure.getMessage());
         }

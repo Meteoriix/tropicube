@@ -72,3 +72,7 @@ npm --prefix tools/language-editor/frontend test
 npm --prefix tools/language-editor/frontend run build
 ./mvnw -f tools/language-editor/backend/pom.xml verify
 ```
+
+## Sauvegardes concurrentes
+
+L'éditeur traite chaque sauvegarde de langues ou de manifestes UI jusqu'à la fin du rechargement associé. Si un autre onglet a déjà sauvegardé la même révision, le serveur répond avec HTTP 409. Rechargez la version actuelle avant de réappliquer vos changements.

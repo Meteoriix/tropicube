@@ -53,6 +53,9 @@ jobs:
       - name: Build and run automated tests
         run: bash ./mvnw --batch-mode --no-transfer-progress verify
 
+      - name: Verify Docker resource mirrors and Git LFS pointers
+        run: node tools/ops/check-repository-resources.mjs
+
       - name: Test language editor backend
         run: bash ./mvnw --batch-mode --no-transfer-progress -f tools/language-editor/backend/pom.xml verify
 

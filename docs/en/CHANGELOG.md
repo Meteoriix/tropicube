@@ -8,6 +8,8 @@ This document records functional, technical, and operational changes. Entries ar
 
 - Reserve a separate server for each ranked batch and acknowledge queue entry after Velocity accepts it.
 - Allow players to return to the lobby before Docker teardown and replay SheepWars rewards after an interruption.
+- Validate YAML before replacement, serialize editor saves, and check Docker resources and Git LFS pointers in CI.
+- Use Maven Wrapper for deployment and distinguish failures before and after the image tag switch.
 
 ### 2026-09-30
 

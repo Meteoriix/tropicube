@@ -1,5 +1,7 @@
 package fr.tropicube.core.util;
 
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
 
@@ -8,6 +10,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 
 /**
@@ -38,7 +42,10 @@ public final class ConfigUpdater {
         } else {
             lines.subList(legacyStart, legacyEnd).clear();
         }
-        Files.writeString(diskFile.toPath(), String.join("\n", lines), StandardCharsets.UTF_8);
+        String migrated = String.join("\n", lines);
+        loadYaml(raw, diskFile.toString());
+        loadYaml(migrated, diskFile.toString());
+        replaceFile(diskFile.toPath(), migrated);
     }
 
     /**
@@ -54,28 +61,38 @@ public final class ConfigUpdater {
     public static void update(Plugin plugin, String resourcePath, File diskFile) throws IOException {
         if (!diskFile.exists()) return;
 
-        InputStream stream = plugin.getResource(resourcePath);
-        if (stream == null) return;
+        String defaultsText;
+        try (InputStream stream = plugin.getResource(resourcePath)) {
+            if (stream == null) return;
+            defaultsText = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        String diskText = Files.readString(diskFile.toPath(), StandardCharsets.UTF_8);
+        String merged = merge(defaultsText, diskText, diskFile.toString());
+        if (!merged.equals(diskText)) {
+            replaceFile(diskFile.toPath(), merged);
+            plugin.getLogger().info(MessageStyle.log("tc", "CONFIG",
+                    "<gray>" + diskFile.getName() + " mis à jour avec succès."));
+        }
+    }
 
-        String defaultsText = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        YamlConfiguration defaults = loadYaml(defaultsText);
-        YamlConfiguration disk    = YamlConfiguration.loadConfiguration(diskFile);
+    static String merge(String defaultsText, String diskText, String path) throws IOException {
+        YamlConfiguration defaults = loadYaml(defaultsText, "ressource embarquée de " + path);
+        YamlConfiguration disk = loadYaml(diskText, path);
 
         // Lists the sheets present by default but absent from the disk.
         List<String> missing = new ArrayList<>();
         for (String key : defaults.getKeys(true)) {
+            if (disk.isSet(key) && !sameType(defaults.get(key), disk.get(key))) {
+                throw new IOException(path + " : type incompatible pour " + key);
+            }
             if (!defaults.isConfigurationSection(key) && !disk.isSet(key)) {
                 missing.add(key);
             }
         }
-        if (missing.isEmpty()) return;
+        if (missing.isEmpty()) return diskText;
 
-        plugin.getLogger().info(MessageStyle.log("tc", "CONFIG", "<gray>" + diskFile.getName()
-                + ": inserting " + missing.size() + " missing key(s)."));
-
-        // Works on raw text to preserve comments and key order.
-        String diskRaw = Files.readString(diskFile.toPath(), StandardCharsets.UTF_8)
-                              .replace("\r\n", "\n").replace('\r', '\n');
+        // Work on raw text to preserve comments and key order.
+        String diskRaw = diskText.replace("\r\n", "\n").replace('\r', '\n');
         List<String> lines   = new ArrayList<>(Arrays.asList(diskRaw.split("\n", -1)));
         List<String> defLines = Arrays.asList(defaultsText.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1));
 
@@ -116,6 +133,7 @@ public final class ConfigUpdater {
                 insertBlocks.add(blockLines);
             } else {
                 // Inserts subkeys after the last content of their section.
+                expandInlineEmptyMapping(lines, realSection);
                 int insertAt = findSectionInsertPoint(lines, realSection);
                 List<String> blockLines = new ArrayList<>();
                 for (String fullKey : keys) {
@@ -157,16 +175,46 @@ public final class ConfigUpdater {
             lines.addAll(at, insertBlocks.get(ip[1]));
         }
 
-        Files.writeString(diskFile.toPath(), String.join("\n", lines), StandardCharsets.UTF_8);
-        plugin.getLogger().info(MessageStyle.log("tc", "CONFIG", "<gray>" + diskFile.getName() + " mis à jour avec succès."));
+        String merged = String.join("\n", lines);
+        YamlConfiguration validated = loadYaml(merged, path);
+        for (String key : disk.getKeys(true)) {
+            if (!disk.isConfigurationSection(key) && !Objects.equals(disk.get(key), validated.get(key))) {
+                throw new IOException(path + " : la fusion modifierait " + key);
+            }
+        }
+        for (String key : missing) {
+            if (!Objects.equals(defaults.get(key), validated.get(key))) {
+                throw new IOException(path + " : impossible d'ajouter " + key);
+            }
+        }
+        return merged;
     }
 
-        // Parse the YAML as text
+    private static boolean sameType(Object expected, Object actual) {
+        if (expected instanceof ConfigurationSection) return actual instanceof ConfigurationSection;
+        if (expected instanceof Number) return actual instanceof Number;
+        if (expected instanceof List<?>) return actual instanceof List<?>;
+        return expected.getClass().isInstance(actual);
+    }
 
-    private static YamlConfiguration loadYaml(String text) {
-        YamlConfiguration cfg = new YamlConfiguration();
-        try { cfg.loadFromString(text); } catch (Exception ignored) {}
-        return cfg;
+    private static YamlConfiguration loadYaml(String text, String path) throws IOException {
+        YamlConfiguration config = new YamlConfiguration();
+        try {
+            config.loadFromString(text);
+        } catch (InvalidConfigurationException failure) {
+            throw new IOException(path + " : YAML invalide", failure);
+        }
+        return config;
+    }
+
+    private static void replaceFile(Path target, String content) throws IOException {
+        Path temporary = Files.createTempFile(target.toAbsolutePath().getParent(), ".config-update-", ".tmp");
+        try {
+            Files.writeString(temporary, content, StandardCharsets.UTF_8);
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
     }
 
     /**

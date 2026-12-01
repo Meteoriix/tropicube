@@ -60,8 +60,10 @@
 <div class="code-block"><span class="code-language">bash</span><pre class=""><code>npm --prefix tools/language-editor/frontend ci
 npm --prefix tools/language-editor/frontend test
 npm --prefix tools/language-editor/frontend run build
-./mvnw -f tools/language-editor/backend/pom.xml verify</code></pre></div></article>
-      <aside class="page-toc" aria-label="Sur cette page"><span class="toc-title">Sur cette page</span><a class="toc-level-2" href="#demarrage">Démarrage</a><a class="toc-level-2" href="#traduction">Traduction</a><a class="toc-level-2" href="#edition-et-securite">Édition et sécurité</a><a class="toc-level-2" href="#validation">Validation</a></aside>
+./mvnw -f tools/language-editor/backend/pom.xml verify</code></pre></div>
+<h2 id="sauvegardes-concurrentes">Sauvegardes concurrentes<a class="heading-anchor" href="#sauvegardes-concurrentes" aria-label="Lien vers cette section">#</a></h2>
+<p>L'éditeur traite chaque sauvegarde de langues ou de manifestes UI jusqu'à la fin du rechargement associé. Si un autre onglet a déjà sauvegardé la même révision, le serveur répond avec HTTP 409. Rechargez la version actuelle avant de réappliquer vos changements.</p></article>
+      <aside class="page-toc" aria-label="Sur cette page"><span class="toc-title">Sur cette page</span><a class="toc-level-2" href="#demarrage">Démarrage</a><a class="toc-level-2" href="#traduction">Traduction</a><a class="toc-level-2" href="#edition-et-securite">Édition et sécurité</a><a class="toc-level-2" href="#validation">Validation</a><a class="toc-level-2" href="#sauvegardes-concurrentes">Sauvegardes concurrentes</a></aside>
     </div>
     <footer><span><span class="brand-name-accent">Tropi</span>cube</span><span>Documentation statique générée depuis les fichiers Markdown</span></footer>
   </main>

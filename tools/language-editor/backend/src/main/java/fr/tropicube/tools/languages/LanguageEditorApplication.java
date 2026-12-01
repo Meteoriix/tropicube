@@ -154,7 +154,7 @@ public final class LanguageEditorApplication {
         json(exchange, 200, Map.of("diagnostics", files.validate(stringMap(request.getAsJsonObject("documents")))));
     }
 
-    private void apply(HttpExchange exchange) throws IOException {
+    private synchronized void apply(HttpExchange exchange) throws IOException {
         JsonObject request = body(exchange);
         LanguageFiles.LanguageSet set = gson.fromJson(request.get("set"), LanguageFiles.LanguageSet.class);
         files.apply(set, stringMap(request.getAsJsonObject("expectedHashes")),
@@ -188,7 +188,7 @@ public final class LanguageEditorApplication {
         json(exchange, 200, Map.of("usages", matches));
     }
 
-    private void saveCatalog(HttpExchange exchange) throws IOException {
+    private synchronized void saveCatalog(HttpExchange exchange) throws IOException {
         String content = body(exchange).get("content").getAsString();
         Object parsed = LanguageFiles.safeYaml().load(content);
         if (!(parsed instanceof Map<?, ?>)) throw new IllegalArgumentException("Le catalogue doit être un objet YAML");
@@ -209,7 +209,7 @@ public final class LanguageEditorApplication {
                 request.get("type").getAsString(), request.get("content").getAsString())));
     }
 
-    private void applyUi(HttpExchange exchange) throws IOException {
+    private synchronized void applyUi(HttpExchange exchange) throws IOException {
         JsonObject request = body(exchange);
         Map<String, String> documents = stringMap(request.getAsJsonObject("documents"));
         Map<String, UiFiles.UiSnapshot> snapshots = uiFiles.apply(
