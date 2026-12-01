@@ -109,11 +109,18 @@ class RuntimeUiBundleTest {
                 Path.of("src/main/resources/languages/fr.yml").toFile());
         custom.set("lobby.hotbar-servers-name", "<blue>Mes jeux");
         custom.set("lobby.type-lore-left-click", formerValues.get("fr").get(1));
+        custom.set("lobby.hint-game-selector",
+                "<tc><gray>Astuce : gauche Quick Play, droite Ranked, molette instances publiques.");
+        custom.set("cosmetics.help-play", "<gray>Guide personnalisé");
         RuntimeUiBundle.installFile(plugin, "core/languages/fr.yml", customized,
                 custom.saveToString().getBytes(StandardCharsets.UTF_8));
-        YamlConfiguration actual = YamlConfiguration.loadConfiguration(customized.toFile());
+        YamlConfiguration actual = new YamlConfiguration();
+        actual.load(customized.toFile());
         assertEquals("<blue>Mes jeux", actual.getString("lobby.hotbar-servers-name"));
         assertEquals("<green>▶ Clic gauche : file Quick Play.", actual.getString("lobby.type-lore-left-click"));
+        assertEquals("<tc><gray>Ouvre un jeu pour voir ses modes, ses parties publiques et les actions de favoris.",
+                actual.getString("lobby.hint-game-selector"));
+        assertEquals("<gray>Guide personnalisé", actual.getString("cosmetics.help-play"));
     }
 
     @Test

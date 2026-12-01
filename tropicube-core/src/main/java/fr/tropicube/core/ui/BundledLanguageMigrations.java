@@ -19,24 +19,60 @@ final class BundledLanguageMigrations {
                     new ValueMigration("lobby.hotbar-servers-name", "<green>⚡ Jeux", "<dark_aqua>⚡ Jeux"),
                     new ValueMigration("lobby.type-lore-left-click", "<yellow>Clic gauche : choisir le type de partie",
                             "<green>▶ Clic gauche : file Quick Play."),
+                    new ValueMigration("lobby.hint-game-selector",
+                            "<tc><gray>Astuce : gauche Quick Play, droite Ranked, molette instances publiques.",
+                            "<tc><gray>Ouvre un jeu pour voir ses modes, ses parties publiques et les actions de favoris."),
+                    new ValueMigration("lobby.sw-rejoin-message",
+                            "<tc><yellow>⚔ Ta partie SheepWars est toujours en cours ! <aqua><click:run_command:'/sw join'><bold><u>Revenir dans la partie</u></bold></click></aqua>",
+                            "<tc><yellow>⚔ Ta partie SheepWars est toujours en cours ! <aqua><click:run_command:'/rejoin'><bold><u>Revenir dans la partie</u></bold></click></aqua>"),
+                    new ValueMigration("cosmetics.help-play",
+                            "<gray>Ouvre Jeux dans la hotbar, puis choisis un jeu.<br>Clic gauche : partie rapide. Clic droit : classé. Maj + clic gauche : parties publiques.",
+                            "<gray>Ouvre Jeux dans la barre d’objets, puis choisis un jeu.<br>Sa fiche présente les modes disponibles, les parties publiques et les favoris."),
                     new ValueMigration("social.hotbar-name", "<aqua>☀ Social", "<green>☀ Social")),
             "core/languages/en.yml", List.of(
                     new ValueMigration("lobby.hotbar-servers-name", "<aqua>⚡ Server Selector", "<green>⚡ Games"),
                     new ValueMigration("lobby.hotbar-servers-name", "<green>⚡ Games", "<dark_aqua>⚡ Games"),
                     new ValueMigration("lobby.type-lore-left-click", "<yellow>Left click: choose a match type",
                             "<green>▶ Left click: Quick Play queue."),
+                    new ValueMigration("lobby.hint-game-selector",
+                            "<tc><gray>Tip: left Quick Play, right Ranked, middle public instances.",
+                            "<tc><gray>Open a game to see its modes, public games and favorite actions."),
+                    new ValueMigration("lobby.sw-rejoin-message",
+                            "<tc><yellow>⚔ Your SheepWars game is still running! <aqua><click:run_command:'/sw join'><bold><u>Rejoin the game</u></bold></click></aqua>",
+                            "<tc><yellow>⚔ Your SheepWars game is still running! <aqua><click:run_command:'/rejoin'><bold><u>Rejoin the game</u></bold></click></aqua>"),
+                    new ValueMigration("cosmetics.help-play",
+                            "<gray>Open Games in your hotbar, then choose a game.<br>Left click: quick play. Right click: ranked. Shift + left click: public matches.",
+                            "<gray>Open Games in your hotbar and choose a game.<br>Its page shows available modes, public games and favorites."),
                     new ValueMigration("social.hotbar-name", "<aqua>☀ Social", "<green>☀ Social")),
             "core/languages/de.yml", List.of(
                     new ValueMigration("lobby.hotbar-servers-name", "<aqua>⚡ Serverauswahl", "<green>⚡ Spiele"),
                     new ValueMigration("lobby.hotbar-servers-name", "<green>⚡ Spiele", "<dark_aqua>⚡ Spiele"),
                     new ValueMigration("lobby.type-lore-left-click", "<yellow>Linksklick: Art der Partie wählen",
                             "<green>▶ Linksklick: Quick-Play-Warteschlange."),
+                    new ValueMigration("lobby.hint-game-selector",
+                            "<tc><gray>Tipp: links Quick Play, rechts Ranked, Mitte öffentliche Instanzen.",
+                            "<tc><gray>Öffne ein Spiel, um seine Modi, öffentliche Spiele und Favoritenaktionen zu sehen."),
+                    new ValueMigration("lobby.sw-rejoin-message",
+                            "<tc><yellow>⚔ Dein SheepWars-Spiel läuft noch! <aqua><click:run_command:'/sw join'><bold><u>Zurück ins Spiel</u></bold></click></aqua>",
+                            "<tc><yellow>⚔ Dein SheepWars-Spiel läuft noch! <aqua><click:run_command:'/rejoin'><bold><u>Zurück ins Spiel</u></bold></click></aqua>"),
+                    new ValueMigration("cosmetics.help-play",
+                            "<gray>Öffne Spiele in der Schnellleiste und wähle ein Spiel.<br>Linksklick: Schnellspiel. Rechtsklick: Rangliste. Umschalt + Linksklick: öffentliche Partien.",
+                            "<gray>Öffne Spiele in deiner Schnellleiste und wähle ein Spiel.<br>Die Spielübersicht zeigt verfügbare Modi, öffentliche Spiele und Favoriten."),
                     new ValueMigration("social.hotbar-name", "<aqua>☀ Sozial", "<green>☀ Sozial")),
             "core/languages/es.yml", List.of(
                     new ValueMigration("lobby.hotbar-servers-name", "<aqua>⚡ Selector de servidor", "<green>⚡ Juegos"),
                     new ValueMigration("lobby.hotbar-servers-name", "<green>⚡ Juegos", "<dark_aqua>⚡ Juegos"),
                     new ValueMigration("lobby.type-lore-left-click", "<yellow>Clic izquierdo: elegir el tipo de partida",
                             "<green>▶ Clic izquierdo: cola Quick Play."),
+                    new ValueMigration("lobby.hint-game-selector",
+                            "<tc><gray>Consejo: izquierda Quick Play, derecha Ranked, central instancias públicas.",
+                            "<tc><gray>Abre un juego para ver sus modos, las partidas públicas y las acciones de favoritos."),
+                    new ValueMigration("lobby.sw-rejoin-message",
+                            "<tc><yellow>⚔ ¡Tu partida de SheepWars sigue en curso! <aqua><click:run_command:'/sw join'><bold><u>Volver a la partida</u></bold></click></aqua>",
+                            "<tc><yellow>⚔ ¡Tu partida de SheepWars sigue en curso! <aqua><click:run_command:'/rejoin'><bold><u>Volver a la partida</u></bold></click></aqua>"),
+                    new ValueMigration("cosmetics.help-play",
+                            "<gray>Abre Juegos en la barra y elige un juego.<br>Clic izquierdo: partida rápida. Clic derecho: clasificatoria. Mayús + clic izquierdo: partidas públicas.",
+                            "<gray>Abre Juegos en la barra rápida y elige un juego.<br>Su ficha muestra los modos disponibles, las partidas públicas y los favoritos."),
                     new ValueMigration("social.hotbar-name", "<aqua>☀ Social", "<green>☀ Social")));
 
     private BundledLanguageMigrations() {}
@@ -54,7 +90,7 @@ final class BundledLanguageMigrations {
             if (!Objects.equals(migration.previousValue(), yaml.getString(migration.path()))) continue;
             int line = findScalarLine(lines, migration.path());
             if (line < 0) continue;
-            lines.set(line, replaceScalar(lines.get(line), migration.currentValue()));
+            replaceScalar(lines, line, migration.currentValue());
             yaml.set(migration.path(), migration.currentValue());
             changed = true;
         }
@@ -78,12 +114,23 @@ final class BundledLanguageMigrations {
         return -1;
     }
 
-    private static String replaceScalar(String line, String value) {
+    private static void replaceScalar(List<String> lines, int index, String value) {
+        String line = lines.get(index);
         int colon = line.indexOf(':');
         int comment = findComment(line, colon + 1);
         String suffix = comment < 0 ? "" : " " + line.substring(comment).stripLeading();
-        return line.substring(0, colon + 1) + " \"" + value.replace("\\", "\\\\").replace("\"", "\\\"")
-                + "\"" + suffix;
+        lines.set(index, line.substring(0, colon + 1) + " \""
+                + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" + suffix);
+        // SnakeYAML can wrap a localized scalar onto lines indented below the key.
+        int indentation = line.length() - line.stripLeading().length();
+        int end = index + 1;
+        while (end < lines.size()) {
+            String next = lines.get(end);
+            String trimmed = next.stripLeading();
+            if (next.length() - trimmed.length() <= indentation || trimmed.isEmpty() || trimmed.startsWith("#")) break;
+            end++;
+        }
+        lines.subList(index + 1, end).clear();
     }
 
     private static int findComment(String line, int start) {

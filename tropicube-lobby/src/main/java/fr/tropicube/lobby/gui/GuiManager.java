@@ -2,6 +2,8 @@ package fr.tropicube.lobby.gui;
 
 import fr.tropicube.core.util.MessageStyle;
 import fr.tropicube.core.TropicubeCore;
+import fr.tropicube.core.network.GameFavorites.Mode;
+import fr.tropicube.docker.model.InstanceMode;
 import fr.tropicube.lobby.TropicubeLobby;
 import fr.tropicube.lobby.utils.LangHelper;
 import fr.tropicube.lobby.utils.PlayerHeadProfileCache;
@@ -64,6 +66,45 @@ public class GuiManager {
         openGuis.put(player.getUniqueId(), GuiType.SERVER_TYPE_SELECTOR);
         player.openInventory(inv);
         showHint(player, "GAME_SELECTOR", "lobby.hint-game-selector");
+    }
+
+    /** Checks the published templates for the same routes used by the game commands. */
+    public boolean isModeAvailable(Mode mode) {
+        var servers = plugin.getLobbyServerManager();
+        if ("SHEEPWARS".equals(mode.gameType())) {
+            String template = switch (mode.mode()) {
+                case QUICK_PLAY -> "sheepwars";
+                case RANKED_4V4 -> "sheepwars-ranked-4v4";
+                case RANKED_8V8 -> "sheepwars-ranked-8v8";
+                default -> throw new IllegalArgumentException("Invalid game mode");
+            };
+            return servers.getTemplate(template)
+                    .filter(info -> info.mode() == mode.mode() && mode.gameType().equalsIgnoreCase(info.type()))
+                    .isPresent();
+        }
+        return mode.mode() == InstanceMode.QUICK_PLAY && servers.getTemplateIdForType(mode.gameType()).isPresent();
+    }
+
+    /** Sends a selected mode through the same admission path as its existing command. */
+    public void playMode(Player player, Mode mode) {
+        if (!isModeAvailable(mode)) {
+            player.sendMessage(LangHelper.component(player, "lobby.game-mode-unavailable-message"));
+            return;
+        }
+        player.closeInventory();
+        switch (mode.mode()) {
+            case QUICK_PLAY -> {
+                if ("SHEEPWARS".equals(mode.gameType())) player.performCommand("quickplay");
+                else {
+                    player.sendMessage(LangHelper.component(player, "lobby.game-server-preparing",
+                            ServerTypeSelectorGUI.displayType(player, mode.gameType())));
+                    plugin.getLobbyServerManager().requestStartGame(player, mode.gameType());
+                }
+            }
+            case RANKED_4V4 -> player.performCommand("competitive 4v4");
+            case RANKED_8V8 -> player.performCommand("competitive 8v8");
+            default -> throw new IllegalArgumentException("Invalid game mode");
+        }
     }
 
     public void openRankedSelector(Player player, String type) {
@@ -224,15 +265,14 @@ public class GuiManager {
                             entryFutures.stream().map(CompletableFuture::join).toList(),
                             partyEntryFutures.stream().map(CompletableFuture::join).toList(),
                             requests.size(), sentRequests.size(), invites.size(), sentInvites.size(), party));
-        }).thenCompose(snapshot -> snapshot)
+        }).thenCompose(snapshot -> snapshot).orTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
                 .whenComplete((snapshot, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             Player online = Bukkit.getPlayer(playerId);
             if (online == null || online.getOpenInventory().getTopInventory() != loading) return;
             if (error != null) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING, "Impossible de charger le menu Social", error);
                 online.sendMessage(LangHelper.component(online, "general.operation-failed"));
-                loading.setItem(22, new fr.tropicube.lobby.utils.ItemBuilder(org.bukkit.Material.RED_DYE)
-                        .name(LangHelper.get(online, "general.operation-failed")).build());
+                SocialGUI.loadFailed(online, loading);
                 return;
             }
             try {
@@ -258,6 +298,8 @@ public class GuiManager {
         }
         UUID playerId = player.getUniqueId();
         var social = core.getSocialService();
+        Inventory loading = plugin.getDiscoveryMenus().loading(player, () -> openFriendRequests(player, page),
+                () -> openSocial(player, SocialGUI.View.FRIENDS));
         social.requests(playerId).thenCombine(social.sentRequests(playerId), (incoming, sent) -> {
             List<CompletableFuture<FriendRequestsGUI.RequestEntry>> incomingEntries = incoming.stream()
                     .map(request -> playerHeadProfiles.resolve(request.requesterId())
@@ -274,14 +316,12 @@ public class GuiManager {
             return CompletableFuture.allOf(profiles).thenApply(ignored -> new FriendRequestSnapshot(
                     incomingEntries.stream().map(CompletableFuture::join).toList(),
                     sentEntries.stream().map(CompletableFuture::join).toList()));
-        }).thenCompose(snapshot -> snapshot)
+        }).thenCompose(snapshot -> snapshot).orTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
                 .whenComplete((snapshot, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     Player online = Bukkit.getPlayer(playerId);
-                    if (online == null) return;
+                    if (online == null || online.getOpenInventory().getTopInventory() != loading) return;
                     if (error != null) {
-                        plugin.getLogger().log(java.util.logging.Level.WARNING,
-                                "Impossible de charger les demandes d'amis", error);
-                        online.sendMessage(LangHelper.component(online, "general.operation-failed"));
+                        plugin.getDiscoveryMenus().loadFailed(online, loading, error);
                         return;
                     }
                     openGuis.put(playerId, GuiType.FRIEND_REQUESTS);
@@ -303,6 +343,8 @@ public class GuiManager {
         }
         UUID playerId = player.getUniqueId();
         var social = core.getSocialService();
+        Inventory loading = plugin.getDiscoveryMenus().loading(player, () -> openPartyInvites(player, page),
+                () -> openSocial(player, SocialGUI.View.PARTY));
         CompletableFuture.supplyAsync(() -> new PartyInviteIds(
                 social.partyInvites(playerId).keySet(), social.sentPartyInvites(playerId).keySet()))
                 .thenCompose(invites -> {
@@ -321,13 +363,12 @@ public class GuiManager {
                     return CompletableFuture.allOf(profiles).thenApply(ignored -> new PartyInviteSnapshot(
                             incomingEntries.stream().map(CompletableFuture::join).toList(),
                             sentEntries.stream().map(CompletableFuture::join).toList()));
-                }).whenComplete((snapshot, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                }).orTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+                .whenComplete((snapshot, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             Player online = Bukkit.getPlayer(playerId);
-            if (online == null) return;
+            if (online == null || online.getOpenInventory().getTopInventory() != loading) return;
             if (error != null) {
-                plugin.getLogger().log(java.util.logging.Level.WARNING,
-                        "Impossible de charger les invitations de party", error);
-                online.sendMessage(LangHelper.component(online, "general.operation-failed"));
+                plugin.getDiscoveryMenus().loadFailed(online, loading, error);
                 return;
             }
             openGuis.put(playerId, GuiType.PARTY_INVITES);
@@ -380,6 +421,9 @@ public class GuiManager {
         else if (holder instanceof BetaQueueSelectorGUI.Holder) openBetaSelector(player);
         else if (holder instanceof ServerTypeSelectorGUI.Holder) openServerTypeSelector(player);
         else if (holder instanceof ServerSelectorGUI.Holder servers) openServerSelector(player, servers.getType(), servers.getPage(), servers.getFilter());
+        else if (holder instanceof SocialGUI.Holder social) openSocial(player, social.view());
+        else if (holder instanceof FriendRequestsGUI.Holder requests) openFriendRequests(player, requests.page());
+        else if (holder instanceof PartyInvitesGUI.Holder invites) openPartyInvites(player, invites.page());
         else if(holder instanceof FallenKingdomsCustomGameGUI.Holder fk)openFallenKingdomsCustomGame(player,fk);
     }
 

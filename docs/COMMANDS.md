@@ -78,10 +78,12 @@ Les avantages VIP cumulés sont : un saut au niveau 1 ; deux sauts, parties pers
 
 ## TropicubeLobby — Paper
 
+Dans **Jeux**, ouvrir la fiche d’un jeu pour choisir un mode, consulter les parties publiques ou ajouter un favori. **Jeux → Favoris** permet de jouer ou de retirer un mode en un clic sur son bouton. **Profil → Dernières parties** affiche les résultats SheepWars personnels. Le bouton **Retour en partie disponible** utilise `/rejoin`.
+
 | Commande | Alias | Permission | Description |
 |---|---|---|---|
 | `/spawn` | — | aucune | Téléporte au spawn configuré du lobby |
-| `/play` | `/servers`, `/sv` | aucune | Ouvre le sélecteur : gauche Quick Play, droite Ranked, molette instances publiques |
+| `/play` | `/servers`, `/sv` | aucune | Ouvre Jeux et ses fiches de modes, favoris et parties publiques |
 | `/languages` | — | aucune | Ouvre le sélecteur de langue |
 | `/vip` | `/boutique`, `/shop` | aucune | Ouvre l'accueil Boutique puis son onglet Grades |
 | `/fly` | `/flymode`, `/fm` | `tropicube.lobby.fly` | Bascule entre vol permanent et sauts aériens |

@@ -376,6 +376,18 @@ menus:
         name-key: lobby.selector-custom-name
         lore-key: lobby.selector-custom-lore
         action: open_custom
+      favorites:
+        slot: 31
+        material: NETHER_STAR
+        name-key: lobby.game-favorites
+        lore-key: lobby.game-favorites-action
+        action: open_favorites
+      rejoin:
+        slot: 34
+        material: ENDER_PEARL
+        name-key: lobby.game-rejoin
+        lore-key: lobby.game-rejoin-action
+        action: rejoin
       close:
         slot: 35
         material: BARRIER
@@ -734,3 +746,109 @@ menus:
         name-key: cosmetics.close
         action: close
         required: true
+  game-modes:
+    title-key: lobby.game-modes-title
+    rows: 6
+    frame: network
+    buttons:
+      quick-play:
+        slot: 11
+        material: COMPASS
+        name-key: sw.summary-mode-quick-play
+        action: join_quick_play
+      ranked-4v4:
+        slot: 13
+        material: IRON_SWORD
+        name-key: sw.summary-mode-ranked-4v4
+        action: join_ranked_4v4
+      ranked-8v8:
+        slot: 15
+        material: DIAMOND_SWORD
+        name-key: sw.summary-mode-ranked-8v8
+        action: join_ranked_8v8
+      public-games:
+        slot: 39
+        material: COMPASS
+        name-key: lobby.game-public
+        action: open_public_games
+      ranked-queues:
+        slot: 41
+        material: CLOCK
+        name-key: lobby.game-ranked-queues
+        action: open_ranked_queues
+      back:
+        slot: 45
+        material: ARROW
+        name-key: center.back
+        lore-key: lobby.back-button-lore
+        action: back
+        required: true
+      close:
+        slot: 53
+        material: BARRIER
+        name-key: lobby.close-button
+        lore-key: lobby.close-button-lore
+        action: close
+        required: true
+    dynamic-regions:
+      favorite-actions:
+        slots:
+          - 20
+          - 22
+          - 24
+        template-action: change_favorite
+        preview-count: 3
+  game-favorites:
+    title-key: lobby.game-favorites-title
+    rows: 6
+    frame: network
+    buttons:
+      back:
+        slot: 45
+        material: ARROW
+        name-key: center.back
+        lore-key: lobby.back-button-lore
+        action: back
+        required: true
+      previous:
+        slot: 48
+        material: ARROW
+        name-key: center.previous
+        lore-key: center.previous-action
+        action: previous_page
+      next:
+        slot: 50
+        material: ARROW
+        name-key: center.next
+        lore-key: center.next-action
+        action: next_page
+      close:
+        slot: 53
+        material: BARRIER
+        name-key: lobby.close-button
+        lore-key: lobby.close-button-lore
+        action: close
+        required: true
+    dynamic-regions:
+      favorites:
+        slots:
+          - 10
+          - 11
+          - 12
+          - 13
+          - 14
+          - 15
+          - 16
+        template-action: join_favorite
+        preview-count: 3
+      remove-favorites:
+        slots:
+          - 19
+          - 20
+          - 21
+          - 22
+          - 23
+          - 24
+          - 25
+        template-action: remove_favorite
+        preview-count: 3

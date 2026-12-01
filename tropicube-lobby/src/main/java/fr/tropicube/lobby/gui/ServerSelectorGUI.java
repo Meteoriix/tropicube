@@ -105,6 +105,7 @@ public class ServerSelectorGUI {
         for (int i = fromIndex; i < toIndex; i++) {
             inv.setItem(innerSlots.get(i - fromIndex), buildServerItem(player, servers.get(i)).build());
         }
+        if (servers.isEmpty()) drawEmpty(inv, player);
 
         drawControls(inv, player, hasPrev, hasNext, holder.filter);
         return inv;
@@ -135,6 +136,7 @@ public class ServerSelectorGUI {
             newSlotMap.put(slot, servers.get(i).id());
             topInv.setItem(slot, buildServerItem(player, servers.get(i)).build());
         }
+        if (servers.isEmpty()) drawEmpty(topInv, player);
 
         boolean hasPrev = page > 0;
         boolean hasNext = toIndex < servers.size();
@@ -143,7 +145,8 @@ public class ServerSelectorGUI {
         holder.hasNextPage    = hasNext;
         holder.slotToServerId = Collections.unmodifiableMap(newSlotMap);
 
-        ItemStack border = NetworkMenuStyle.item(NetworkMenuStyle.BACKGROUND, Component.text(" "));
+        ItemStack border = NetworkMenuStyle.isBedrockClient(player) ? null
+                : NetworkMenuStyle.item(NetworkMenuStyle.BACKGROUND, Component.text(" "));
         topInv.setItem(SLOT_PREV, hasPrev
                 ? new ItemBuilder(Material.ARROW).name(LangHelper.get(player, "lobby.server-prev-page")).build()
                 : border);
@@ -172,6 +175,11 @@ public class ServerSelectorGUI {
 
     private static void drawBorder(Inventory inv, Player player) {
         NetworkMenuStyle.applyFrame(inv, player, LangHelper.menuFrame("server-selector"));
+    }
+
+    private static void drawEmpty(Inventory inventory, Player player) {
+        inventory.setItem(22, new ItemBuilder(Material.PAPER)
+                .name(LangHelper.get(player, "lobby.game-public-empty")).build());
     }
 
     private static void drawControls(Inventory inv, Player player, boolean hasPrev, boolean hasNext, Filter filter) {
@@ -245,7 +253,6 @@ public class ServerSelectorGUI {
             lore.add(LangHelper.get(player, "lobby.server-click-join"));
         } else if (s.isOnline()) {
             lore.add(LangHelper.get(player, "lobby.server-click-full"));
-            lore.add(LangHelper.get(player, "lobby.server-click-full2", s.id()));
         } else {
             lore.add(LangHelper.get(player, "lobby.server-click-starting"));
         }

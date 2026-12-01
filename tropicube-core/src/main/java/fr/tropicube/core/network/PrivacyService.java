@@ -52,6 +52,7 @@ public final class PrivacyService {
                 export.put("cosmeticPurchases", rows(connection, "SELECT * FROM tropicube_cosmetic_purchases WHERE player_uuid = ?", playerId));
                 export.put("cosmeticEquipment", rows(connection, "SELECT * FROM tropicube_cosmetic_equipment WHERE player_uuid = ?", playerId));
                 export.put("preferences", rows(connection, "SELECT * FROM tropicube_player_preferences WHERE player_uuid = ?", playerId));
+                export.put("gameFavorites", rows(connection, "SELECT * FROM tropicube_game_favorites WHERE player_uuid = ?", playerId));
                 export.put("comfort", rows(connection, "SELECT * FROM tropicube_player_comfort WHERE player_uuid = ?", playerId));
                 export.put("progression", rows(connection, "SELECT * FROM tropicube_network_progression WHERE player_uuid = ?", playerId));
                 export.put("missions", rows(connection, "SELECT * FROM tropicube_mission_assignments WHERE player_uuid = ?", playerId));

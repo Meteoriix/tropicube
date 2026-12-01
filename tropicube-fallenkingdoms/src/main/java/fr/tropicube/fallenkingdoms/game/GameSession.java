@@ -800,14 +800,26 @@ public final class GameSession {
 
     private void announceResult(GameResult result) {
         if (!(Bukkit.getPluginManager().getPlugin("TropicubeCore") instanceof TropicubeCore core)) return;
+        String resultKey = switch (result.cause()) {
+            case ADMIN_ABORT -> "fk.result-abort";
+            case DRAW -> "fk.result-draw";
+            default -> "fk.result-win";
+        };
+        String titleKey = switch (result.cause()) {
+            case ADMIN_ABORT -> "fk.title-result-abort";
+            case DRAW -> "fk.title-result-draw";
+            default -> "fk.title-result-win";
+        };
         for (Player player : Bukkit.getOnlinePlayers()) {
-            String key = result.cause() == EndCause.ADMIN_ABORT ? "fk.result-abort"
-                    : result.cause() == EndCause.DRAW ? "fk.result-draw" : "fk.result-win";
-            var winners = result.winners().stream().map(kingdom -> core.getLanguageManager().getComponent(player.getUniqueId(),
+            UUID playerId = player.getUniqueId();
+            var language = core.getLanguageManager();
+            var winners = result.winners().stream().sorted().map(kingdom -> language.getComponent(playerId,
                     "fk.team-" + kingdom.name().toLowerCase(java.util.Locale.ROOT))).toList();
             Component joined = winners.isEmpty() ? Component.empty()
                     : Component.join(JoinConfiguration.separator(Component.text(", ")), winners);
-            player.sendMessage(core.getLanguageManager().getComponent(player.getUniqueId(), key,
+            player.showTitle(Title.title(language.getComponent(playerId, titleKey), joined,
+                    Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofMillis(500))));
+            player.sendMessage(language.getComponent(playerId, resultKey,
                     PlaceholderValues.builder().putComponent("winners", joined).build()));
         }
     }
@@ -881,6 +893,7 @@ public final class GameSession {
         return true;
     }
     private void announcePhase(GameState target) {
+        if (target == GameState.ENDING || target == GameState.ENDED) return;
         if (!(Bukkit.getPluginManager().getPlugin("TropicubeCore") instanceof TropicubeCore core)) return;
         for (Player player : Bukkit.getOnlinePlayers()) player.showTitle(Title.title(
                 core.getLanguageManager().getComponent(player.getUniqueId(), "fk.phase-" + target.name().toLowerCase(java.util.Locale.ROOT)),

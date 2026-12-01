@@ -6,6 +6,9 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ### 2026-12-01
 
+- Ajoute des fiches de jeu accessibles au clic principal, des favoris persistants et un raccourci de retour en partie SheepWars.
+- Ajoute l’historique personnel SheepWars au Profil et clarifie les inscriptions, les compteurs Social et les titres de fin de partie.
+
 - Conserve les brouillons par module, traduit sur demande, valide et sauvegarde les ressources par lot avant le rechargement en jeu.
 - Enregistre les identifiants et empreintes des images candidates, détecte les écarts de ressources et vérifie la reprise AOF après restauration Redis.
 - Réessaie les transferts classés partiels et récupère l’autorisation du retour au lobby depuis le résultat de partie validé en SQL.

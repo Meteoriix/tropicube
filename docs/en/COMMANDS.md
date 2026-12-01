@@ -63,10 +63,12 @@ Dynamic instance names may contain spaces. The `start`, `stop`, `kill`, and `inf
 
 ## Lobby commands
 
+Open a game sheet from **Games** to choose a mode, browse public games, or save a favorite. **Games → Favorites** provides a join and a remove button for each mode. **Profile → Recent matches** shows personal SheepWars results. The **Rejoin available** button uses `/rejoin`.
+
 | Command | Purpose |
 |---|---|
-| `/play` | Opens the selector: left Quick Play, right Ranked, middle public instances (`/servers` remains an alias) |
-| `/rejoin` | Rejoins the remembered active SheepWars instance as a spectator; no arguments are accepted |
+| `/play` | Opens Games. A primary click opens a game sheet, right click opens ranked queues, and middle click opens public games (`/servers` remains an alias) |
+| `/rejoin` | Rejoins the remembered active SheepWars instance; no arguments are accepted |
 | `/replay` | Joins or waits for the suggested replay instance (`/playnext` remains an alias) |
 | `/replayconfirm` | Confirms a fresh batch of five automatic replays |
 | `/quickplay` | Joins the SheepWars Quick Play queue and replaces any active queue |

@@ -15,6 +15,11 @@ import java.util.concurrent.CompletableFuture;
 /** Aggregates a player profile while enforcing its persistent visibility. */
 public final class ProfileService {
     public enum Access { FULL, SUMMARY, HIDDEN }
+    public enum MatchOutcome { WIN, LOSS, DRAW }
+    public record SheepWarsMatch(String mode, MatchOutcome outcome, long endedAt, Long ratingChange) {}
+    public record MatchPage(List<SheepWarsMatch> matches, boolean hasNext) {
+        public MatchPage { matches = List.copyOf(matches); }
+    }
     public record ProfileTitle(String id, String displayKey) {}
     public record Badge(String id, String displayKey, long unlockedAt) {}
     public record SeasonArchive(String seasonKey, double rating, String tier, int rankedMatches) {}
@@ -53,6 +58,38 @@ public final class ProfileService {
             };
             return load(targetId, access);
         }));
+    }
+
+    /** Lists committed SheepWars results belonging to the caller, most recent first. */
+    public CompletableFuture<MatchPage> recentSheepWarsMatches(UUID playerId, int page, int size) {
+        if (page < 0 || size < 1 || size > 36) throw new IllegalArgumentException("Invalid match history page");
+        return database.supplyAsync(() -> {
+            try (Connection connection = database.getConnection();
+                 PreparedStatement statement = connection.prepareStatement("""
+                         SELECT m.mode, m.ended_at, m.winning_team, p.team, p.rating_before, p.rating_after
+                         FROM tropicube_sheepwars_match_players p
+                         JOIN tropicube_sheepwars_matches m ON m.id = p.match_id
+                         WHERE p.player_uuid = ? ORDER BY m.ended_at DESC, m.id DESC LIMIT ? OFFSET ?
+                         """)) {
+                statement.setQueryTimeout(5);
+                statement.setString(1, playerId.toString());
+                statement.setInt(2, size + 1);
+                statement.setLong(3, (long) page * size);
+                try (ResultSet rows = statement.executeQuery()) {
+                    List<SheepWarsMatch> matches = new ArrayList<>();
+                    while (matches.size() < size && rows.next()) {
+                        String winner = rows.getString("winning_team");
+                        MatchOutcome outcome = winner == null ? MatchOutcome.DRAW
+                                : winner.equals(rows.getString("team")) ? MatchOutcome.WIN : MatchOutcome.LOSS;
+                        Double before = rows.getObject("rating_before", Double.class);
+                        Double after = rows.getObject("rating_after", Double.class);
+                        Long change = before == null || after == null ? null : Math.round(after) - Math.round(before);
+                        matches.add(new SheepWarsMatch(rows.getString("mode"), outcome, rows.getLong("ended_at"), change));
+                    }
+                    return new MatchPage(matches, rows.next());
+                }
+            }
+        });
     }
 
     public CompletableFuture<Boolean> selectTitle(UUID playerId, String titleId) {

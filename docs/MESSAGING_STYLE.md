@@ -9,7 +9,7 @@ Cette charte garantit une identité cohérente entre Core, Lobby, Velocity et le
 - aucun préfixe décoratif ne doit employer de crochets ; les crochets fonctionnels d'une syntaxe de commande, comme `[raison]`, sont conservés ;
 - le gris porte le texte neutre, le blanc ou l'or les valeurs, le vert les succès, le jaune les avertissements et le rouge les erreurs.
 
-Le gras est réservé à la marque, aux titres courts, aux grades et aux actions importantes. Les icônes restent ponctuelles et ne remplacent jamais une information textuelle.
+Le gras est réservé à la marque, aux titres courts, aux grades et aux actions importantes. Les icônes restent ponctuelles et accompagnent un libellé. L’étoile `★` marque les favoris et les victoires, la coche `✓` les confirmations. Vérifier les glyphes sur Java et Bedrock, et conserver un libellé lisible quelle que soit leur police.
 Les balises `<tc>` et `<sw>` réinitialisent explicitement le gras après la marque : le corps du message reste normal sauf lorsqu'une portion contient sa propre balise `<bold>`.
 
 ## Quand afficher le préfixe

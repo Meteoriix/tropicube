@@ -37,6 +37,7 @@ public final class SheepWarsQueueCommand implements CommandExecutor {
         if (pending.containsKey(playerId)) return true;
         UUID requestId = UUID.randomUUID();
         pending.put(playerId, requestId);
+        player.sendMessage(LangHelper.component(player, "lobby.game-queue-searching", queueLabel(player, queue)));
         Bukkit.getAsyncScheduler().runNow(plugin, task -> inspect(playerId, requestId, queue));
         return true;
     }
@@ -122,12 +123,16 @@ public final class SheepWarsQueueCommand implements CommandExecutor {
                 player.sendMessage(LangHelper.component(player, errorKey, args));
                 return;
             }
-            String label = queue.ranked() ? queue.label()
-                    : plugin.getLobbyServerManager().getTemplateDisplayName(queue.templateId());
-            player.sendMessage(LangHelper.component(player, "lobby.sheepwars-queue-joined", label));
+            player.sendMessage(LangHelper.component(player, "lobby.sheepwars-queue-joined", queueLabel(player, queue)));
             plugin.getGuiManager().showHint(player, queue.ranked() ? "COMPETITIVE_QUEUE" : "QUICK_PLAY",
                     queue.ranked() ? "lobby.hint-competitive" : "lobby.hint-quick-play");
         });
+    }
+
+    private String queueLabel(Player player, Queue queue) {
+        if (!queue.ranked()) return LangHelper.get(player, "sw.summary-mode-quick-play");
+        return "4v4".equals(queue.label()) ? LangHelper.get(player, "sw.summary-mode-ranked-4v4")
+                : LangHelper.get(player, "sw.summary-mode-ranked-8v8");
     }
 
     private Queue resolve(String command, String[] args) {

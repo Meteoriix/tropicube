@@ -6,6 +6,9 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-12-01
 
+- Add game sheets with primary-click controls, persistent favorites, and a SheepWars rejoin shortcut.
+- Add personal SheepWars match history to Profile and clarify queue entry, Social counters, and match-end titles.
+
 - Preserve language drafts across modules, propose translations on demand, validate and save a batch before requesting live reload.
 - Record candidate image IDs and checksums, detect mirror discrepancies and test Redis RDB recovery through an AOF restart.
 - Retry partial ranked transfers and recover the return-to-lobby authorization from a committed match receipt.

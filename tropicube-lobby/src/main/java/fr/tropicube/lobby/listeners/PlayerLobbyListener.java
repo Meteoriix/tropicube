@@ -294,6 +294,11 @@ public class PlayerLobbyListener implements Listener {
         return rejoinTargets.remove(uuid);
     }
 
+    /** Reports whether the lobby has a return action for this session. */
+    public boolean hasRejoinTarget(UUID uuid) {
+        return rejoinTargets.containsKey(uuid);
+    }
+
     public void setupHotbar(Player player) {
         player.getInventory().clear();
 

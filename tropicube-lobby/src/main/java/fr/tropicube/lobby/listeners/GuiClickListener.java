@@ -2,6 +2,7 @@ package fr.tropicube.lobby.listeners;
 
 import fr.tropicube.core.util.MessageStyle;
 import fr.tropicube.core.TropicubeCore;
+import fr.tropicube.core.network.GameFavorites.Mode;
 import fr.tropicube.lobby.TropicubeLobby;
 import fr.tropicube.lobby.gui.*;
 import fr.tropicube.lobby.utils.LangHelper;
@@ -15,6 +16,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.InventoryHolder;
 
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -28,7 +30,7 @@ import java.util.concurrent.CompletableFuture;
 public class GuiClickListener implements Listener {
 
     enum TypeSelectorAction {
-        QUICK_PLAY,
+        GAME_DETAILS,
         RANKED,
         PUBLIC_INSTANCES,
         NONE
@@ -62,8 +64,20 @@ public class GuiClickListener implements Listener {
 
         switch (holder) {
             case ServerTypeSelectorGUI.Holder typeHolder -> handleTypeSelector(player, slot, typeHolder, e.getClick());
-            case ServerSelectorGUI.Holder serverHolder -> handleServerSelector(player, slot, serverHolder);
-            case RankedSelectorGUI.Holder rankedHolder -> handleRankedSelector(player, slot, rankedHolder);
+            case ServerSelectorGUI.Holder serverHolder -> {
+                if (e.getClick() != ClickType.LEFT) return;
+                String selected = serverHolder.getServerForSlot(slot);
+                whileViewing(player, serverHolder, () -> {
+                    if (Objects.equals(selected, serverHolder.getServerForSlot(slot))) handleServerSelector(player, slot, serverHolder);
+                });
+            }
+            case RankedSelectorGUI.Holder rankedHolder -> {
+                if (e.getClick() != ClickType.LEFT) return;
+                String selected = rankedHolder.templateAt(slot);
+                whileViewing(player, rankedHolder, () -> {
+                    if (Objects.equals(selected, rankedHolder.templateAt(slot))) handleRankedSelector(player, slot, rankedHolder);
+                });
+            }
             case BetaQueueSelectorGUI.Holder betaHolder -> handleBetaSelector(player, slot, betaHolder);
             case LanguageSelectorGUI.Holder _ -> handleLanguageSelector(player, slot);
             case SettingsGUI.Holder _ -> handleSettings(player, slot);
@@ -130,6 +144,19 @@ public class GuiClickListener implements Listener {
             return;
         }
 
+        if (typeHolder.isFavoritesSlot(slot)) {
+            if (click == ClickType.LEFT) whileViewing(player, typeHolder,
+                    () -> plugin.getDiscoveryMenus().openFavorites(player, 0));
+            return;
+        }
+        if (typeHolder.isRejoinSlot(slot)) {
+            if (click == ClickType.LEFT && plugin.getPlayerLobbyListener().hasRejoinTarget(player.getUniqueId())) whileViewing(player, typeHolder, () -> {
+                player.closeInventory();
+                player.performCommand("rejoin");
+            });
+            return;
+        }
+
         if (typeHolder.isCustomGameSlot(slot)) {
             if (typeHolder.isCustomGameAllowed()) plugin.getGuiManager().openCustomGameTypeMenu(player);
             else player.sendMessage(LangHelper.component(player, "lobby.selector-custom-locked-message"));
@@ -145,11 +172,7 @@ public class GuiClickListener implements Listener {
         }
 
         switch (typeSelectorAction(click)) {
-            case QUICK_PLAY -> {
-                player.closeInventory();
-                if ("sheepwars".equalsIgnoreCase(type)) player.performCommand("quickplay");
-                else plugin.getLobbyServerManager().requestStartGame(player, type);
-            }
+            case GAME_DETAILS -> whileViewing(player, typeHolder, () -> plugin.getDiscoveryMenus().openGame(player, type));
             case RANKED -> {
                 if (plugin.getLobbyServerManager().getRankedTemplatesForType(type).isEmpty()) {
                     player.sendMessage(LangHelper.component(player, "lobby.ranked-unavailable-for-game"));
@@ -163,6 +186,12 @@ public class GuiClickListener implements Listener {
         }
     }
 
+    private void whileViewing(Player player, InventoryHolder holder, Runnable action) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == holder) action.run();
+        });
+    }
+
     /**
      * Resolves the game-menu action without depending on a live Paper inventory.
      * Shift-left must be checked before {@link ClickType#isLeftClick()} because Paper
@@ -173,7 +202,7 @@ public class GuiClickListener implements Listener {
         if (click == ClickType.SHIFT_LEFT || click == ClickType.MIDDLE) {
             return TypeSelectorAction.PUBLIC_INSTANCES;
         }
-        if (click.isLeftClick()) return TypeSelectorAction.QUICK_PLAY;
+        if (click.isLeftClick()) return TypeSelectorAction.GAME_DETAILS;
         if (click.isRightClick()) return TypeSelectorAction.RANKED;
         return TypeSelectorAction.NONE;
     }
@@ -193,8 +222,8 @@ public class GuiClickListener implements Listener {
         }
         String template = holder.templateAt(slot);
         if (template == null) return;
-        player.closeInventory();
-        player.performCommand("competitive " + (template.contains("4v4") ? "4v4" : "8v8"));
+        plugin.getLobbyServerManager().getTemplate(template)
+                .ifPresent(info -> plugin.getGuiManager().playMode(player, new Mode(holder.type(), info.mode())));
     }
 
     private void handleServerSelector(Player player, int slot, ServerSelectorGUI.Holder serverHolder) {
@@ -213,7 +242,7 @@ public class GuiClickListener implements Listener {
                         serverHolder.getType(), player.getUniqueId()).ifPresentOrElse(
                         s -> {
                             player.closeInventory();
-                            player.sendMessage(LangHelper.component(player, "lobby.connect", s.id()));
+                            player.sendMessage(LangHelper.component(player, "lobby.game-connecting", s.templateName()));
                             plugin.getLobbyServerManager().connectToServer(player, s.id());
                         },
                         () -> player.sendMessage(LangHelper.component(player, "lobby.no-server"))
@@ -257,7 +286,7 @@ public class GuiClickListener implements Listener {
                         return;
                     }
                     if (s.isFull()) {
-                        player.sendMessage(LangHelper.component(player, "lobby.server-full", serverId));
+                        player.sendMessage(LangHelper.component(player, "lobby.server-full", s.templateName()));
                         return;
                     }
                     if (!s.isJoinable()) {
@@ -265,7 +294,7 @@ public class GuiClickListener implements Listener {
                         return;
                     }
                     player.closeInventory();
-                    player.sendMessage(LangHelper.component(player, "lobby.connect", serverId));
+                    player.sendMessage(LangHelper.component(player, "lobby.game-connecting", s.templateName()));
                     plugin.getLobbyServerManager().connectToServer(player, serverId);
                 },
                 () -> player.sendMessage(LangHelper.component(player, "lobby.server-not-found"))
@@ -523,8 +552,11 @@ public class GuiClickListener implements Listener {
         if (action.type() == SocialGUI.ActionType.FRIEND_JOIN || action.type() == SocialGUI.ActionType.PARTY_WARP) {
             player.closeInventory();
         } else {
-            Bukkit.getScheduler().runTaskLater(plugin,
-                    () -> plugin.getGuiManager().openSocial(player, holder.view()), 5L);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == holder) {
+                    plugin.getGuiManager().openSocial(player, holder.view());
+                }
+            }, 5L);
         }
     }
 

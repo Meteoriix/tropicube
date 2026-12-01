@@ -2,6 +2,7 @@ package fr.tropicube.core.menu;
 
 import fr.tropicube.core.TropicubeCore;
 import fr.tropicube.core.network.NotificationService;
+import fr.tropicube.core.network.ProfileService.SheepWarsMatch;
 import fr.tropicube.core.progression.MissionService;
 import fr.tropicube.core.util.ComponentLines;
 import net.kyori.adventure.text.Component;
@@ -21,11 +22,16 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /** Localized network center and paginated seven-day notification inbox. */
@@ -78,6 +84,8 @@ public final class PlayerCenterMenu implements Listener {
                 "center.missions", "cosmetics.loading", "center.missions-action", "MISSIONS"));
         inventory.setItem(22, navigationItem(player, Material.BELL,
                 "center.notifications", "cosmetics.loading", "center.notifications-action", "NOTIFICATIONS"));
+        inventory.setItem(21, navigationItem(player, Material.CLOCK,
+                "center.match-history", "center.match-history-action", "MATCHES"));
         inventory.setItem(31, navigationItem(player, Material.COMPARATOR,
                 "center.privacy", "center.privacy-lore", "center.privacy-action", "SETTINGS"));
         inventory.setItem(53, navigationItem(player, Material.BARRIER,
@@ -90,6 +98,7 @@ public final class PlayerCenterMenu implements Listener {
         plugin.getMissionService().current(player.getUniqueId()).thenCombine(
                 plugin.getNotificationService().page(player.getUniqueId(), "ALL", 0, 1),
                 (missions, inbox) -> new long[]{missions.stream().filter(m -> m.completed() && !m.rewarded()).count(), inbox.unread()})
+                .orTimeout(5, TimeUnit.SECONDS)
                 .whenComplete((counts, error) -> {
                     if (!plugin.isEnabled()) return;
                     onServer(() -> {
@@ -118,7 +127,9 @@ public final class PlayerCenterMenu implements Listener {
             case HOME -> openHome(player);
             case PROFILE -> openProfile(player);
             case MISSIONS -> openMissions(player);
+            case MATCHES -> openMatchHistory(player, state.page());
             case NOTIFICATIONS -> openNotifications(player, state.page(), state.filter());
+            case CONFIRM_DELETE_READ -> openDeleteReadConfirmation(player, state.page(), state.filter());
         }
     }
 
@@ -161,6 +172,8 @@ public final class PlayerCenterMenu implements Listener {
                         entry.setItemMeta(meta);
                         inventory.setItem(9 + slot, entry);
                     }
+                    if (result.notifications().isEmpty()) inventory.setItem(22, item(online, Material.PAPER,
+                            "center.notification-empty", "NONE"));
                     inventory.setItem(48, actionItem(online, Material.ARROW,
                             "center.previous", "center.previous-action", "PREVIOUS"));
                     inventory.setItem(47, actionItem(online, Material.HOPPER,
@@ -235,6 +248,68 @@ public final class PlayerCenterMenu implements Listener {
                     online.openInventory(inventory);
                     states.put(playerId, new State(View.PROFILE, 0, "ALL"));
                 }));
+    }
+
+    private void openMatchHistory(Player player, int page) {
+        Inventory origin = loading(player, View.MATCHES, page, "ALL");
+        UUID playerId = player.getUniqueId();
+        plugin.getProfileService().recentSheepWarsMatches(playerId, page, PAGE_SIZE)
+                .orTimeout(5, TimeUnit.SECONDS)
+                .whenComplete((result, error) -> onServer(() -> {
+                    if (!player.isOnline() || player.getOpenInventory().getTopInventory() != origin) return;
+                    if (error != null) {
+                        loadFailure(player, origin, error);
+                        return;
+                    }
+                    Inventory inventory = Bukkit.createInventory(null, menuSize("profile-match-history"),
+                            menuTitle(player, "profile-match-history", page + 1));
+                    NetworkMenuStyle.applyFrame(inventory, player, menuFrame("profile-match-history"));
+                    DateTimeFormatter time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+                            .withLocale(Locale.forLanguageTag(plugin.getLanguageManager().getPlayerLanguage(playerId)))
+                            .withZone(ZoneOffset.UTC);
+                    for (int index = 0; index < result.matches().size(); index++) {
+                        inventory.setItem(9 + index, matchEntry(player, result.matches().get(index), time));
+                    }
+                    if (result.matches().isEmpty()) inventory.setItem(22, item(player, Material.PAPER,
+                            "center.match-empty", "NONE"));
+                    inventory.setItem(45, navigationItem(player, Material.ARROW,
+                            "center.back", "lobby.back-button-lore", "BACK"));
+                    if (page > 0) inventory.setItem(48, navigationItem(player, Material.ARROW,
+                            "center.previous", "center.previous-action", "MATCH_PREVIOUS"));
+                    if (result.hasNext()) inventory.setItem(50, navigationItem(player, Material.ARROW,
+                            "center.next", "center.next-action", "MATCH_NEXT"));
+                    inventory.setItem(53, navigationItem(player, Material.BARRIER,
+                            "lobby.close-button", "lobby.close-button-lore", "CLOSE"));
+                    player.openInventory(inventory);
+                    states.put(playerId, new State(View.MATCHES, page, "ALL"));
+                }));
+    }
+
+    private ItemStack matchEntry(Player player, SheepWarsMatch match, DateTimeFormatter time) {
+        String mode = switch (match.mode()) {
+            case "QUICK_PLAY" -> "sw.summary-mode-quick-play";
+            case "RANKED_4V4" -> "sw.summary-mode-ranked-4v4";
+            case "RANKED_8V8" -> "sw.summary-mode-ranked-8v8";
+            case "CUSTOM" -> "sw.summary-mode-custom";
+            default -> "center.match-unknown-mode";
+        };
+        Material material = switch (match.outcome()) {
+            case WIN -> Material.LIME_DYE;
+            case LOSS -> Material.RED_DYE;
+            case DRAW -> Material.YELLOW_DYE;
+        };
+        String outcomeKey = switch (match.outcome()) {
+            case WIN -> "center.match-win";
+            case LOSS -> "center.match-loss";
+            case DRAW -> "center.match-draw";
+        };
+        Component outcome = message(player, outcomeKey);
+        Component date = message(player, "center.match-date", time.format(Instant.ofEpochMilli(match.endedAt())));
+        Component name = message(player, "center.match-entry", messageText(player, mode));
+        Long change = match.ratingChange();
+        if (change == null) return display(material, name, outcome, date);
+        return display(material, name, outcome, date,
+                message(player, "center.match-rating", change > 0 ? "+" + change : change.toString()));
     }
 
     public void openMissions(Player player) {
@@ -328,6 +403,15 @@ public final class PlayerCenterMenu implements Listener {
             case "RETRY" -> refreshLanguage(player);
             case "PROFILE" -> openProfile(player);
             case "MISSIONS" -> openMissions(player);
+            case "MATCHES", "MATCH_PREVIOUS", "MATCH_NEXT" -> {
+                if (event.getClick() != ClickType.LEFT) return;
+                int page = switch (action) {
+                    case "MATCH_PREVIOUS" -> Math.max(0, state.page() - 1);
+                    case "MATCH_NEXT" -> state.page() + 1;
+                    default -> 0;
+                };
+                refreshAfter(player, state, () -> openMatchHistory(player, page));
+            }
             case "NOTIFICATIONS" -> openNotifications(player, 0, "ALL");
             case "SETTINGS" -> {
                 Consumer<Player> opener = settingsOpener;
@@ -408,7 +492,10 @@ public final class PlayerCenterMenu implements Listener {
 
     private ItemStack countedNavigation(Player player, Material material, String title, String countKey,
                                         String clickKey, String action, long count) {
-        ItemStack item = NetworkMenuStyle.item(material, message(player, title), message(player, countKey, count), message(player, clickKey));
+        Component countText = message(player, countKey, count);
+        Component click = message(player, clickKey);
+        ItemStack item = count > 0 ? NetworkMenuStyle.item(material, countText, click)
+                : NetworkMenuStyle.item(material, message(player, title), countText, click);
         item.editMeta(meta -> meta.getPersistentDataContainer().set(actionKey, PersistentDataType.STRING, action));
         return item;
     }
@@ -507,6 +594,6 @@ public final class PlayerCenterMenu implements Listener {
         int index = FILTERS.indexOf(current == null ? "ALL" : current);
         return FILTERS.get((Math.max(0, index) + 1) % FILTERS.size());
     }
-    private enum View { HOME, PROFILE, MISSIONS, NOTIFICATIONS, CONFIRM_DELETE_READ }
+    private enum View { HOME, PROFILE, MISSIONS, MATCHES, NOTIFICATIONS, CONFIRM_DELETE_READ }
     private record State(View view, int page, String filter) {}
 }

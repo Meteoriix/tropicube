@@ -29,6 +29,8 @@ public class ServerTypeSelectorGUI {
     private static final int SIZE = 36;
     static final int BETA_SLOT = 30;
     static final int CUSTOM_GAME_SLOT = 32;
+    private static final int FAVORITES_SLOT = 31;
+    private static final int REJOIN_SLOT = 34;
     private static final int CLOSE_SLOT = 35;
 
     /** Centered positions for one to nine types; the following types are not displayed. */
@@ -61,6 +63,8 @@ public class ServerTypeSelectorGUI {
         public String getTypeForSlot(int slot) { return slotToType.get(slot); }
         public boolean isCloseSlot(int slot)   { return slot == CLOSE_SLOT; }
         public boolean isCustomGameSlot(int slot) { return slot == CUSTOM_GAME_SLOT; }
+        public boolean isFavoritesSlot(int slot) { return slot == FAVORITES_SLOT; }
+        public boolean isRejoinSlot(int slot) { return slot == REJOIN_SLOT; }
         public boolean isCustomGameAllowed() { return customGameAllowed; }
 
         @Override public @NonNull Inventory getInventory() { return inventory; }
@@ -92,6 +96,14 @@ public class ServerTypeSelectorGUI {
                         .name(LangHelper.get(player, "lobby.selector-custom-locked-name"))
                         .lore(LangHelper.get(player, "lobby.selector-custom-locked-lore")).build());
 
+        inv.setItem(FAVORITES_SLOT, new ItemBuilder(Material.NETHER_STAR)
+                .name(LangHelper.get(player, "lobby.game-favorites"))
+                .lore(LangHelper.get(player, "lobby.game-favorites-action")).build());
+        if (plugin.getPlayerLobbyListener().hasRejoinTarget(player.getUniqueId())) {
+            inv.setItem(REJOIN_SLOT, new ItemBuilder(Material.ENDER_PEARL)
+                    .name(LangHelper.get(player, "lobby.game-rejoin"))
+                    .lore(LangHelper.get(player, "lobby.game-rejoin-action")).build());
+        }
         inv.setItem(CLOSE_SLOT, ItemBuilder.closeButton(player));
         return inv;
     }
@@ -152,9 +164,7 @@ public class ServerTypeSelectorGUI {
                         LangHelper.get(player, "lobby.type-lore-online", onlineServers, servers.size()),
                         LangHelper.get(player, "lobby.type-lore-players", totalPlayers),
                         "",
-                        LangHelper.get(player, "lobby.type-lore-left-click"),
-                        LangHelper.get(player, "lobby.type-lore-right-click"),
-                        LangHelper.get(player, "lobby.type-lore-shift-left-click")
+                        LangHelper.get(player, "lobby.game-open-detail")
                 );
         if (onlineServers > 0) ib.glow(player);
         return ib.build();

@@ -41,7 +41,8 @@ public class SheepwarsRejoinCommand implements CommandExecutor {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player active = Bukkit.getPlayer(playerId);
                 if (active == null) return;
-                active.sendMessage(LangHelper.component(active, "lobby.connect", instance.getServerName()));
+                active.sendMessage(LangHelper.component(active, "lobby.game-connecting",
+                        LangHelper.get(active, "lobby.game-type-sheepwars")));
                 plugin.getLobbyServerManager().connectToServer(active, instance.getServerName());
             });
         }).exceptionally(failure -> {

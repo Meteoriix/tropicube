@@ -63,25 +63,42 @@ public final class SocialGUI {
 
         if (view == View.FRIENDS) {
             drawFriends(player, inventory, friends, actions, rightClickActions);
-            inventory.setItem(REQUESTS_SLOT, new ItemBuilder(Material.WRITABLE_BOOK)
-                    .name(LangHelper.get(player, "social.menu-requests"))
-                    .lore(LangHelper.get(player, "social.menu-requests-count", friendRequestCount),
-                            LangHelper.get(player, "social.menu-requests-sent-count", sentFriendRequestCount),
-                            LangHelper.get(player, "social.menu-requests-action")).build());
+            inventory.setItem(REQUESTS_SLOT, requestsButton(player, "social.menu-requests",
+                    "social.menu-requests-pending", "social.menu-requests-count",
+                    "social.menu-requests-sent-count", "social.menu-requests-action",
+                    friendRequestCount, sentFriendRequestCount));
             actions.put(REQUESTS_SLOT, new Action(ActionType.OPEN_FRIEND_REQUESTS, ""));
         } else {
             drawParty(player, inventory, partyMembers, party, actions, rightClickActions);
-            inventory.setItem(REQUESTS_SLOT, new ItemBuilder(Material.WRITABLE_BOOK)
-                    .name(LangHelper.get(player, "social.menu-party-requests"))
-                    .lore(LangHelper.get(player, "social.menu-party-requests-count", receivedPartyInviteCount),
-                            LangHelper.get(player, "social.menu-party-requests-sent-count", sentPartyInviteCount),
-                            LangHelper.get(player, "social.menu-party-requests-action")).build());
+            inventory.setItem(REQUESTS_SLOT, requestsButton(player, "social.menu-party-requests",
+                    "social.menu-party-requests-pending", "social.menu-party-requests-count",
+                    "social.menu-party-requests-sent-count", "social.menu-party-requests-action",
+                    receivedPartyInviteCount, sentPartyInviteCount));
             actions.put(REQUESTS_SLOT, new Action(ActionType.OPEN_PARTY_REQUESTS, ""));
             drawPartyControls(player, inventory, party, actions);
         }
 
         inventory.setItem(CLOSE_SLOT, ItemBuilder.closeButton(player));
         return inventory;
+    }
+
+    private static ItemStack requestsButton(Player player, String title, String pending, String count,
+                                            String sentCount, String action, int incoming, int sent) {
+        String titleText = incoming > 0 ? LangHelper.get(player, pending, incoming) : LangHelper.get(player, title);
+        String sentText = LangHelper.get(player, sentCount, sent);
+        String actionText = LangHelper.get(player, action);
+        ItemBuilder item = new ItemBuilder(incoming > 0 ? Material.BELL : Material.WRITABLE_BOOK).name(titleText);
+        return incoming > 0 ? item.lore(sentText, actionText).build()
+                : item.lore(LangHelper.get(player, count, 0), sentText, actionText).build();
+    }
+
+    /** Replaces the loading card while keeping the tab bar and close action available. */
+    public static void loadFailed(Player player, Inventory inventory) {
+        if (!(inventory.getHolder() instanceof Holder holder)) return;
+        inventory.setItem(22, new ItemBuilder(Material.RED_DYE)
+                .name(LangHelper.get(player, "general.operation-failed"))
+                .lore(LangHelper.get(player, "cosmetics.retry-action")).build());
+        holder.actions.put(22, new Action(holder.view == View.FRIENDS ? ActionType.OPEN_FRIENDS : ActionType.OPEN_PARTY, ""));
     }
 
     /** Displays navigation immediately while SQL and Redis are being read. */
