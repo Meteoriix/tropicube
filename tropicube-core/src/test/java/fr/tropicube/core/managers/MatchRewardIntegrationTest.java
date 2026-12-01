@@ -5,6 +5,9 @@ import fr.tropicube.core.progression.MatchRewardOutbox;
 import fr.tropicube.core.progression.MissionCatalog;
 import fr.tropicube.core.progression.MissionService;
 import fr.tropicube.core.progression.NetworkProgressionService;
+import fr.tropicube.core.statistics.GameReturnReceipts;
+import fr.tropicube.docker.client.RedisManager;
+import fr.tropicube.docker.model.ServerInstance;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -17,19 +20,13 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 @EnabledIfEnvironmentVariable(named = "TROPICUBE_TEST_MYSQL_URL", matches = ".+")
 class MatchRewardIntegrationTest {
     @Test
     void committedRewardIsRecoveredByAnotherWorkerAndAppliedOnlyOnce() throws Exception {
-        String url = System.getenv("TROPICUBE_TEST_MYSQL_URL");
-        assertTrue(url.matches("jdbc:mysql://127[.]0[.]0[.]1:[0-9]+/tropicube_integration(?:[?].*)?"));
-        var database = new DatabaseManager((key, fallback) -> fallback) {
-            @Override
-            public Connection getConnection() throws SQLException {
-                return DriverManager.getConnection(url, "tropicube_test", "integration-only");
-            }
-        };
+        var database = integrationDatabase();
         UUID playerId = UUID.randomUUID();
         try {
             try (var connection = database.getConnection()) {
@@ -67,5 +64,64 @@ class MatchRewardIntegrationTest {
             database.executeUpdate("DELETE FROM tropicube_players WHERE uuid = ?", playerId.toString());
             database.close();
         }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "TROPICUBE_TEST_REDIS_PORT", matches = "[0-9]+")
+    void committedReturnWaitsForPresentationThenRecoversAfterPaperStops() throws Exception {
+        var database = integrationDatabase();
+        int port = Integer.parseInt(System.getenv("TROPICUBE_TEST_REDIS_PORT"));
+        var redis = new RedisManager("127.0.0.1", port, "integration-only");
+        String instanceId = UUID.randomUUID().toString();
+        UUID matchId = UUID.randomUUID();
+        try {
+            redis.initialize();
+            var instance = new ServerInstance(instanceId, "sheepwars", "Test", 25600, false);
+            instance.setServerType("SHEEPWARS");
+            instance.setMaxPlayers(16);
+            instance.setStatus(ServerInstance.Status.GAME_ENDING);
+            redis.saveInstance(instance);
+            String heartbeat = "health:backend:" + instanceId;
+            redis.set(heartbeat, "healthy", 180);
+            try (var connection = database.getConnection()) {
+                for (String schema : DatabaseSchema.baseStatements()) {
+                    try (var statement = connection.createStatement()) {
+                        statement.execute(schema);
+                    }
+                }
+                new SchemaMigrationManager(ignored -> {}).migrate(connection);
+                connection.setAutoCommit(false);
+                GameReturnReceipts.enqueue(connection, matchId, instanceId, 0);
+                connection.commit();
+            }
+            var worker = new GameReturnReceipts(database, redis);
+            worker.drain().get(10, TimeUnit.SECONDS);
+            assertNull(redis.getGameReturn(instanceId));
+
+            redis.delete(heartbeat);
+            database.executeUpdate("UPDATE tropicube_game_return_receipts SET ready_after = 0 WHERE match_id = ?",
+                    matchId.toString());
+            worker.drain().get(10, TimeUnit.SECONDS);
+            assertEquals("READY", redis.getGameReturn(instanceId));
+            assertEquals(0, database.executeUpdate("DELETE FROM tropicube_game_return_receipts WHERE match_id = ?",
+                    matchId.toString()));
+            redis.removeInstance(instanceId, "SHEEPWARS");
+            worker.drain().get(10, TimeUnit.SECONDS);
+            assertNull(redis.getGameReturn(instanceId));
+        } finally {
+            redis.close();
+            database.close();
+        }
+    }
+
+    private static DatabaseManager integrationDatabase() {
+        String url = System.getenv("TROPICUBE_TEST_MYSQL_URL");
+        assertTrue(url.matches("jdbc:mysql://127[.]0[.]0[.]1:[0-9]+/tropicube_integration(?:[?].*)?"));
+        return new DatabaseManager((key, fallback) -> fallback) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                return DriverManager.getConnection(url, "tropicube_test", "integration-only");
+            }
+        };
     }
 }

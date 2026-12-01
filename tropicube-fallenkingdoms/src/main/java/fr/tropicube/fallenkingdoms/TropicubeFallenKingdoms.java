@@ -188,7 +188,8 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
         var statistics = new GameStatisticsService(core.getDatabaseManager(), core.getRedisManager());
         new GameCompletion(this, io, result.sessionId(),
                 () -> result.cause() == EndCause.ADMIN_ABORT
-                        ? CompletableFuture.completedFuture(null) : statistics.persist(networkResult),
+                        ? CompletableFuture.completedFuture(null)
+                        : statistics.persist(networkResult, instanceId, result.endedAt().toEpochMilli() + presentationTicks * 50),
                 () -> {
                     if (instanceId != null && !instanceId.isBlank()) core.getRedisManager().requestGameReturn(instanceId, false);
                 },

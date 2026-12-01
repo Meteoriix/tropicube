@@ -53,11 +53,11 @@ public final class SheepWarsProgressionService {
 
     /** Persists one immutable result and queues its rewards, using the session ID for retries. */
     public CompletableFuture<Void> complete(UUID matchId, String instanceId, SheepWarsMode mode, String mapId,
-                                            String winningTeam, long startedAt, long endedAt,
+                                            String winningTeam, long startedAt, long endedAt, long readyAfter,
                                             List<Participant> participants) {
         List<Participant> snapshot = List.copyOf(participants);
         return database.supplyAsync(() -> {
-            persistMatch(matchId, instanceId, mode, mapId, winningTeam, startedAt, endedAt, snapshot);
+            persistMatch(matchId, instanceId, mode, mapId, winningTeam, startedAt, endedAt, readyAfter, snapshot);
             return null;
         });
     }
@@ -185,7 +185,7 @@ public final class SheepWarsProgressionService {
     }
 
     private void persistMatch(UUID matchId, String instanceId, SheepWarsMode mode, String mapId, String winningTeam,
-                              long startedAt, long endedAt, List<Participant> participants) throws SQLException {
+                              long startedAt, long endedAt, long readyAfter, List<Participant> participants) throws SQLException {
         try (Connection connection = database.getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -234,6 +234,7 @@ public final class SheepWarsProgressionService {
                                         after.value() - before.value()));
                     }
                 }
+                fr.tropicube.core.statistics.GameReturnReceipts.enqueue(connection, matchId, instanceId, readyAfter);
                 connection.commit();
             } catch (SQLException | RuntimeException error) {
                 connection.rollback();

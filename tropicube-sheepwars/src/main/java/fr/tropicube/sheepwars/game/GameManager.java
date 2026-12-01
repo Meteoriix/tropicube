@@ -929,9 +929,10 @@ public class GameManager {
         String winningTeam = winner == null ? null : winner.name();
         long startedAt = gameStartedAt;
         long endedAt = System.currentTimeMillis();
+        long presentationTicks = 160L;
         var completion = new fr.tropicube.core.util.GameCompletion(plugin, io, finishedMatch,
                 () -> plugin.getProgressionService().complete(finishedMatch, instanceId, mode, mapName,
-                        winningTeam, startedAt, endedAt, resultSnapshot),
+                        winningTeam, startedAt, endedAt, endedAt + presentationTicks * 50, resultSnapshot),
                 () -> prepareReturn(resultSnapshot.stream().map(SheepWarsProgressionService.Participant::playerId).toList()),
                 () -> {
                     if (instanceId != null) plugin.getRedisManager().requestGameReturn(instanceId, true);
@@ -973,12 +974,12 @@ public class GameManager {
         plugin.getScoreboardManager().updateAll();
 
         // Returns all players to the lobby after eight seconds and offers a rematch.
-        completion.start(160L);
+        completion.start(presentationTicks);
         finishTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             finishTask = null;
             if (state != GameState.ENDING || !finishedMatch.equals(matchId)) return;
             sendAllToLobbyAndReset();
-        }, 160L);
+        }, presentationTicks);
     }
 
     private void prepareReturn(List<UUID> participants) {

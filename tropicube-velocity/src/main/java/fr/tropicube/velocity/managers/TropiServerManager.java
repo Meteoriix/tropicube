@@ -563,35 +563,94 @@ public class TropiServerManager {
 
     private void completeRankedCreation(ServerTemplate template, List<MatchmakingRequest> batch,
                                         ServerInstance instance, Throwable failure) {
-        boolean dispatched = false;
         try {
             synchronized (matchmakingWaitlist) {
                 if (scheduler.isShutdown()) return;
                 boolean valid = failure == null && instance.getMaxPlayers() >= template.getMaxPlayers()
                         && batch.stream().allMatch(request -> rankedRequests.get(request.playerId()) == request
                                 && isCurrentRankedGroup(request, template));
-                for (MatchmakingRequest request : batch) {
-                    UUID playerId = request.playerId();
-                    if (rankedRequests.get(playerId) != request) continue;
-                    if (valid) {
-                        clearMatchmakingPlayer(playerId);
-                        redisManager.publishCommand("PROXY", "CONNECT:" + playerId + ":" + instance.getServerName());
-                    } else {
-                        failRankedRequest(template.getId(), playerId);
+                if (!valid) {
+                    batch.forEach(request -> finishRankedRequest(request, false));
+                    finishRankedBatch(template.getId(), instance, false);
+                    return;
+                }
+            }
+            transferRankedBatch(template, instance, batch, 1, false);
+        } catch (RuntimeException error) {
+            logger.warn("Échec de préparation du lot classé {}", template.getId(), error);
+            finishRankedBatch(template.getId(), instance, false);
+        }
+    }
+
+    private void transferRankedBatch(ServerTemplate template, ServerInstance instance, List<MatchmakingRequest> batch,
+                                     int attempt, boolean alreadyArrived) {
+        if (scheduler.isShutdown()) return;
+        Map<MatchmakingRequest, CompletableFuture<Boolean>> transfers = new LinkedHashMap<>();
+        for (MatchmakingRequest request : batch) {
+            synchronized (matchmakingWaitlist) {
+                if (rankedRequests.get(request.playerId()) != request) continue;
+                try {
+                    if (!isCurrentRankedGroup(request, template)) {
+                        finishRankedRequest(request, false);
+                        continue;
+                    }
+                    transfers.put(request, connectRankedLeader(instance, request.playerId()));
+                } catch (RuntimeException failure) {
+                    logger.warn("Transfert classé différé pour {}", request.playerId(), failure);
+                    transfers.put(request, CompletableFuture.completedFuture(false));
+                }
+            }
+        }
+        CompletableFuture.allOf(transfers.values().toArray(CompletableFuture[]::new)).whenCompleteAsync((ignored, failure) -> {
+            boolean arrived = alreadyArrived;
+            List<MatchmakingRequest> retry = new ArrayList<>();
+            try {
+                for (var entry : transfers.entrySet()) {
+                    boolean accepted = entry.getValue().getNow(false);
+                    arrived |= accepted;
+                    synchronized (matchmakingWaitlist) {
+                        if (rankedRequests.get(entry.getKey().playerId()) != entry.getKey()) continue;
+                        if (accepted || attempt >= 3) finishRankedRequest(entry.getKey(), accepted);
+                        else retry.add(entry.getKey());
                     }
                 }
-                dispatched = valid;
+                if (!retry.isEmpty()) {
+                    boolean keepInstance = arrived;
+                    scheduler.schedule(() -> transferRankedBatch(template, instance, retry, attempt + 1, keepInstance),
+                            1, TimeUnit.SECONDS);
+                    return;
+                }
+            } catch (RuntimeException error) {
+                logger.warn("Finalisation du lot classé incomplète pour {}", template.getId(), error);
             }
-        } catch (RuntimeException error) {
-            logger.warn("Échec de distribution du lot classé {}", template.getId(), error);
-            synchronized (matchmakingWaitlist) {
-                batch.forEach(request -> rankedRequests.remove(request.playerId(), request));
-            }
-        } finally {
-            synchronized (matchmakingWaitlist) {
-                rankedCreations.remove(template.getId());
-            }
-            if (!dispatched && instance != null && !scheduler.isShutdown()) stopServer(instance.getInstanceId());
+            finishRankedBatch(template.getId(), instance, arrived);
+        }, scheduler);
+    }
+
+    private CompletableFuture<Boolean> connectRankedLeader(ServerInstance instance, UUID leader) {
+        var player = proxy.getPlayer(leader);
+        var server = proxy.getServer(instance.getServerName());
+        if (player.isEmpty() || server.isEmpty()) return CompletableFuture.completedFuture(false);
+        if (player.get().getCurrentServer().map(connection -> connection.getServer().equals(server.get())).orElse(false)) {
+            return CompletableFuture.completedFuture(true);
+        }
+        redisManager.set("transfer:" + leader, "1", 10);
+        return player.get().createConnectionRequest(server.get()).connect()
+                .handle((result, failure) -> failure == null && result != null && result.isSuccessful());
+    }
+
+    private void finishRankedRequest(MatchmakingRequest request, boolean completed) {
+        if (rankedRequests.get(request.playerId()) != request) return;
+        if (completed) clearMatchmakingPlayer(request.playerId());
+        else failRankedRequest(request.templateId(), request.playerId());
+    }
+
+    private void finishRankedBatch(String template, ServerInstance instance, boolean arrived) {
+        synchronized (matchmakingWaitlist) {
+            rankedCreations.remove(template);
+        }
+        if (!arrived && instance != null && !scheduler.isShutdown() && !hasConnectedPlayers(instance)) {
+            stopServer(instance.getInstanceId());
         }
     }
 

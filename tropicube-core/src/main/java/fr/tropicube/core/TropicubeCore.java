@@ -311,6 +311,11 @@ public class TropicubeCore extends JavaPlugin {
                         getLogger().log(Level.WARNING, "Échec de reprise des récompenses de partie", failure);
                         return null;
                     }), 2, 5, java.util.concurrent.TimeUnit.SECONDS);
+            var gameReturns = new fr.tropicube.core.statistics.GameReturnReceipts(databaseManager, redisManager);
+            getServer().getAsyncScheduler().runAtFixedRate(this, task -> gameReturns.drain().exceptionally(failure -> {
+                getLogger().log(Level.WARNING, "Échec de reprise des fins de partie", failure);
+                return null;
+            }), 5, 5, java.util.concurrent.TimeUnit.SECONDS);
             clanInvitations = new fr.tropicube.core.clan.ClanInvitations(clanService, notificationService);
             getServer().getAsyncScheduler().runAtFixedRate(this, task -> clanService.applySuccession(),
                     1, 24, java.util.concurrent.TimeUnit.HOURS);

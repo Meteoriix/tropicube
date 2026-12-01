@@ -15,7 +15,12 @@ public final class GameStatisticsService {
     private final RedisManager redis;
     public GameStatisticsService(DatabaseManager database, RedisManager redis) { this.database = database; this.redis = redis; }
     public CompletableFuture<Boolean> persist(NetworkGameResult result) {
-        return database.supplyAsync(() -> persistTransaction(result)).thenApply(inserted -> {
+        return persist(result, null, 0);
+    }
+
+    /** Persists the result together with its recoverable teardown receipt. */
+    public CompletableFuture<Boolean> persist(NetworkGameResult result, String instanceId, long readyAfter) {
+        return database.supplyAsync(() -> persistTransaction(result, instanceId, readyAfter)).thenApply(inserted -> {
             if (inserted) result.players().forEach(player -> {
                 try { redis.delete("statistics:" + player.playerId()); }
                 catch (RuntimeException failure) { LOGGER.log(System.Logger.Level.WARNING,
@@ -24,7 +29,7 @@ public final class GameStatisticsService {
             return inserted;
         });
     }
-    private boolean persistTransaction(NetworkGameResult result) throws SQLException {
+    private boolean persistTransaction(NetworkGameResult result, String instanceId, long readyAfter) throws SQLException {
         try (Connection connection = database.getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -58,6 +63,7 @@ public final class GameStatisticsService {
                     }
                     detail.executeBatch(); aggregate.executeBatch();
                 }
+                GameReturnReceipts.enqueue(connection, result.matchId(), instanceId, readyAfter);
                 connection.commit(); return true;
             } catch (SQLException failure) { connection.rollback(); throw failure; }
             finally { connection.setAutoCommit(true); }

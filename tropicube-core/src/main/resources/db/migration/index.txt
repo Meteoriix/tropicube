@@ -13,3 +13,4 @@ V012__cap_economy_balances.sql
 V013__rename_guilds_to_clans.sql
 V014__sheepwars_hotbar.sql
 V015__match_reward_outbox.sql
+V016__game_return_receipts.sql
