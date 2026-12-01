@@ -106,32 +106,38 @@ public final class NetworkProgressionService {
         try (Connection connection = database.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                long experience = 0;
-                try (PreparedStatement select = connection.prepareStatement(
-                        "SELECT experience FROM tropicube_network_progression WHERE player_uuid = ? FOR UPDATE")) {
-                    select.setString(1, playerId.toString());
-                    try (ResultSet result = select.executeQuery()) { if (result.next()) experience = result.getLong(1); }
-                }
-                long updated = Math.addExact(experience, amount);
-                int level = levelForExperience(updated);
-                try (PreparedStatement upsert = connection.prepareStatement("""
-                        INSERT INTO tropicube_network_progression(player_uuid, experience, level, updated_at)
-                        VALUES (?, ?, ?, ?)
-                        ON DUPLICATE KEY UPDATE experience=VALUES(experience), level=VALUES(level), updated_at=VALUES(updated_at)
-                        """)) {
-                    upsert.setString(1, playerId.toString());
-                    upsert.setLong(2, updated);
-                    upsert.setInt(3, level);
-                    upsert.setLong(4, System.currentTimeMillis());
-                    upsert.executeUpdate();
-                }
+                Progression progression = addInTransaction(connection, playerId, amount);
                 connection.commit();
-                return new Progression(updated, level);
+                return progression;
             } catch (SQLException | RuntimeException error) {
                 connection.rollback();
                 throw error;
             } finally { connection.setAutoCommit(true); }
         }
+    }
+
+    /** Adds XP on the caller's transaction. The caller publishes display changes after commit. */
+    public Progression addInTransaction(Connection connection, UUID playerId, long amount) throws SQLException {
+        long experience = 0;
+        try (PreparedStatement select = connection.prepareStatement(
+                "SELECT experience FROM tropicube_network_progression WHERE player_uuid = ? FOR UPDATE")) {
+            select.setString(1, playerId.toString());
+            try (ResultSet result = select.executeQuery()) { if (result.next()) experience = result.getLong(1); }
+        }
+        long updated = Math.addExact(experience, amount);
+        int level = levelForExperience(updated);
+        try (PreparedStatement upsert = connection.prepareStatement("""
+                INSERT INTO tropicube_network_progression(player_uuid, experience, level, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE experience=VALUES(experience), level=VALUES(level), updated_at=VALUES(updated_at)
+                """)) {
+            upsert.setString(1, playerId.toString());
+            upsert.setLong(2, updated);
+            upsert.setInt(3, level);
+            upsert.setLong(4, System.currentTimeMillis());
+            upsert.executeUpdate();
+        }
+        return new Progression(updated, level);
     }
 
     /** Total XP follows 100 × (level-1)^2, making every threshold explicit and stable. */

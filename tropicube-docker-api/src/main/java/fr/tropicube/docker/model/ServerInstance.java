@@ -60,7 +60,24 @@ public class ServerInstance {
         /**
          * An unrecoverable error has occurred.
          */
-        ERROR
+        ERROR;
+
+        /** Allows Paper transitions during a live game and rejects stale updates after teardown. */
+        public boolean allowsGameStatus(Status next) {
+            return switch (this) {
+                case STARTING -> next == GAME_WAITING;
+                case GAME_WAITING -> next == GAME_WAITING || next == GAME_STARTING || next == GAME_PLAYING || next == GAME_ENDING;
+                case GAME_STARTING -> next == GAME_WAITING || next == GAME_STARTING || next == GAME_PLAYING || next == GAME_ENDING;
+                case GAME_PLAYING -> next == GAME_PLAYING || next == GAME_ENDING;
+                case GAME_ENDING -> next == GAME_ENDING;
+                default -> false;
+            };
+        }
+
+        /** Whether the snapshot still describes a backend which can publish gameplay metadata. */
+        public boolean acceptsGameUpdates() {
+            return allowsGameStatus(GAME_ENDING);
+        }
     }
 
     /**
@@ -120,7 +137,7 @@ public class ServerInstance {
     /**
      * Current state of the server lifecycle.
      */
-    private Status status;
+    private volatile Status status;
 
     /**
      * Unix timestamp (seconds) of the actual startup of the Minecraft server.

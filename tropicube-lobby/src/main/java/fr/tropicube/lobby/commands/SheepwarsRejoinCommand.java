@@ -2,6 +2,7 @@ package fr.tropicube.lobby.commands;
 
 import fr.tropicube.lobby.TropicubeLobby;
 import fr.tropicube.lobby.utils.LangHelper;
+import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -23,21 +24,39 @@ public class SheepwarsRejoinCommand implements CommandExecutor {
             return false;
         }
 
-        String instanceId = plugin.getPlayerLobbyListener().removeRejoinTarget(player.getUniqueId());
-        if (instanceId == null || !plugin.getRedisManager().exists("sw:game-started:" + instanceId)) {
+        var playerId = player.getUniqueId();
+        String instanceId = plugin.getPlayerLobbyListener().removeRejoinTarget(playerId);
+        if (instanceId == null) {
             player.sendMessage(LangHelper.component(player, "lobby.sw-rejoin-unavailable"));
             return true;
         }
 
-        var instance = plugin.getRedisManager().getInstance(instanceId);
-        if (instance == null || instance.getServerName() == null) {
-            player.sendMessage(LangHelper.component(player, "lobby.sw-rejoin-unavailable"));
-            return true;
-        }
-
-        player.sendMessage(LangHelper.component(player, "lobby.connect", instance.getServerName()));
-        plugin.getLobbyServerManager().connectToServer(player, instance.getServerName());
+        plugin.getLobbyServerManager().submitIo(() -> {
+            var redis = plugin.getRedisManager();
+            var instance = redis.exists("sw:game-started:" + instanceId) ? redis.getInstance(instanceId) : null;
+            if (instance == null || instance.getServerName() == null) {
+                notifyUnavailable(playerId);
+                return;
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player active = Bukkit.getPlayer(playerId);
+                if (active == null) return;
+                active.sendMessage(LangHelper.component(active, "lobby.connect", instance.getServerName()));
+                plugin.getLobbyServerManager().connectToServer(active, instance.getServerName());
+            });
+        }).exceptionally(failure -> {
+            notifyUnavailable(playerId);
+            return null;
+        });
         return true;
+    }
+
+    private void notifyUnavailable(java.util.UUID playerId) {
+        if (!plugin.isEnabled()) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Player player = Bukkit.getPlayer(playerId);
+            if (player != null) player.sendMessage(LangHelper.component(player, "lobby.sw-rejoin-unavailable"));
+        });
     }
 
     static boolean acceptsArguments(String[] args) {

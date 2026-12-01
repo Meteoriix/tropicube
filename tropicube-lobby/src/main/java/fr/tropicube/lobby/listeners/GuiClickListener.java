@@ -440,7 +440,8 @@ public class GuiClickListener implements Listener {
         if (holder.isStopSlot(slot)) {
             player.closeInventory();
             player.sendMessage(LangHelper.component(player, "lobby.host-stop-requested"));
-            plugin.getRedisManager().publishCommand("PROXY", "STOP_HOST:" + player.getUniqueId());
+            plugin.getLobbyServerManager().publishProxyCommand(player.getUniqueId(),
+                    "STOP_HOST:" + player.getUniqueId(), "lobby.host-stop-failed");
             return;
         }
 
@@ -456,7 +457,9 @@ public class GuiClickListener implements Listener {
         if(templateId.equalsIgnoreCase("fallenkingdoms")){plugin.getGuiManager().openFallenKingdomsCustomGame(player,new FallenKingdomsCustomGameGUI.Holder(templateId,holder.isWhitelisted()));return;}
         player.closeInventory();
         player.sendMessage(LangHelper.component(player, "lobby.custom-game-creating"));
-        plugin.getRedisManager().publishCommand("PROXY", "CREATE_HOST:" + player.getUniqueId() + ":" + templateId + ":" + holder.isWhitelisted());
+        plugin.getLobbyServerManager().publishProxyCommand(player.getUniqueId(),
+                "CREATE_HOST:" + player.getUniqueId() + ":" + templateId + ":" + holder.isWhitelisted(),
+                "lobby.custom-game-failed");
     }
 
     private void handleFallenKingdomsCustomGame(Player player,int slot,FallenKingdomsCustomGameGUI.Holder holder,ClickType click){
@@ -465,7 +468,10 @@ public class GuiClickListener implements Listener {
         if(slot==FallenKingdomsCustomGameGUI.CREATE_SLOT){
             if(plugin.getGuiManager().hasCustomGameOrCreation(player.getUniqueId())){player.closeInventory();player.sendMessage(LangHelper.component(player,"lobby.host-already-exists"));return;}
             player.closeInventory();player.sendMessage(LangHelper.component(player,"lobby.custom-game-creating"));
-            plugin.getRedisManager().publishCommand("PROXY","CREATE_HOST:"+player.getUniqueId()+":"+holder.templateId()+":"+holder.whitelisted()+":"+holder.encodedOptions());return;
+            plugin.getLobbyServerManager().publishProxyCommand(player.getUniqueId(),
+                    "CREATE_HOST:" + player.getUniqueId() + ":" + holder.templateId() + ":"
+                            + holder.whitelisted() + ":" + holder.encodedOptions(), "lobby.custom-game-failed");
+            return;
         }
         holder.cycle(slot,click.isRightClick());plugin.getGuiManager().openFallenKingdomsCustomGame(player,holder);
     }

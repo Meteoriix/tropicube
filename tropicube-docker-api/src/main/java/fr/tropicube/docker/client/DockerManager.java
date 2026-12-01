@@ -314,6 +314,8 @@ public class DockerManager implements Closeable {
         return -1; // Aucun port RCON disponible
     }
 
+    private final Set<String> instancesWithReservedPorts = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     /** Reserves ports for a restored instance after a proxy restart. */
     public synchronized void reservePorts(ServerInstance instance) {
         requireOpen();
@@ -327,6 +329,7 @@ public class DockerManager implements Closeable {
                 throw e;
             }
         }
+        instancesWithReservedPorts.add(instance.getInstanceId());
     }
 
     private static void reservePort(Map<Integer, Boolean> pool, int port, String label) {
@@ -546,6 +549,7 @@ public class DockerManager implements Closeable {
                 throw new IllegalStateException("Le conteneur n'est pas connecté au réseau Docker " + networkName);
             }
 
+            instancesWithReservedPorts.add(instanceId);
             return instance;
 
         } catch (Exception e) {
@@ -759,8 +763,7 @@ public class DockerManager implements Closeable {
                         "Arrêt Docker réconcilié pour " + instance.getContainerId() + " : " + result);
             }
             instance.setStatus(ServerInstance.Status.STOPPED);
-            releasePort(instance.getPort());
-            if (instance.getRconPort() != 0) releaseRconPort(instance.getRconPort());
+            releasePorts(instance);
             return true;
         } catch (Exception e) {
             instance.setStatus(ServerInstance.Status.ERROR);
@@ -797,47 +800,46 @@ public class DockerManager implements Closeable {
         return true;
     }
 
+    /** Outcome of removing a container and its managed data volume. */
+    public enum RemovalResult {
+        COMPLETE,
+        CONTAINER_PENDING,
+        VOLUME_PENDING
+    }
+
     /**
-     * Permanently delete a Docker container.
-     *
-     * <p>The container is forcefully deleted (even if it is still running)
-     * and its legacy anonymous volumes are also deleted. The managed ephemeral
-     * {@code /data} volume is deleted explicitly, including when the container
-     * has already disappeared.
-     * If the container is not found (already deleted or crashed), the operation is silently ignored.
-     *
-     * @param instance The server instance to delete.
+     * Removes the container and its ephemeral volume. An absent resource is already removed.
+     * The caller retains the instance for a retry when either operation fails.
      */
-    public void removeServer(ServerInstance instance) {
+    public RemovalResult removeServer(ServerInstance instance) {
         requireOpen();
         requireContainer(instance);
-        boolean removed = false;
         try {
             dockerClient.removeContainerCmd(instance.getContainerId())
-                    .withForce(true)          // Suppression forcée même si le container tourne encore
-                    .withRemoveVolumes(true)  // Suppression des volumes anonymes associés
+                    .withForce(true)
+                    .withRemoveVolumes(true)
                     .exec();
-            removed = true;
-        } catch (NotFoundException e) {
-            // Container already missing (e.g. crash before explicit deletion) — considered a success
-            removed = true;
-        } catch (Exception e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Impossible de supprimer le conteneur " + instance.getContainerId(), e);
-        } finally {
-            if (removed) {
-                memoryBudget.release(instance.getInstanceId());
-                try {
-                    removeDynamicDataVolume(instance.getInstanceId());
-                } catch (Exception e) {
-                    LOGGER.log(System.Logger.Level.WARNING,
-                            "Impossible de supprimer le volume de l'instance " + instance.getInstanceId(), e);
-                }
-                releasePorts(instance);
-            }
+        } catch (NotFoundException ignored) {
+            // An earlier attempt may already have removed the container.
+        } catch (Exception failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Impossible de supprimer le conteneur " + instance.getContainerId(), failure);
+            return RemovalResult.CONTAINER_PENDING;
+        }
+
+        memoryBudget.release(instance.getInstanceId());
+        releasePorts(instance);
+        try {
+            removeDynamicDataVolume(instance.getInstanceId());
+            return RemovalResult.COMPLETE;
+        } catch (Exception failure) {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "Impossible de supprimer le volume de l'instance " + instance.getInstanceId(), failure);
+            return RemovalResult.VOLUME_PENDING;
         }
     }
 
     private void releasePorts(ServerInstance instance) {
+        if (!instancesWithReservedPorts.remove(instance.getInstanceId())) return;
         releasePort(instance.getPort());
         if (instance.getRconPort() != 0) releaseRconPort(instance.getRconPort());
     }

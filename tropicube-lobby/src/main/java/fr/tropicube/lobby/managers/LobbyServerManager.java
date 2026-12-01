@@ -1,6 +1,9 @@
 package fr.tropicube.lobby.managers;
 
+import fr.tropicube.core.util.BackendIo;
 import fr.tropicube.core.util.MessageStyle;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import fr.tropicube.docker.client.RedisManager;
@@ -16,10 +19,11 @@ import java.util.concurrent.atomic.AtomicReference;
  * Reads and caches information from servers available from Redis.
  * Used by GUI menus and lobby commands.
  */
-public class LobbyServerManager {
+public class LobbyServerManager implements AutoCloseable {
 
     private final TropicubeLobby plugin;
     private final RedisManager redisManager;
+    private final BackendIo io;
     private final Gson gson = new Gson();
 
     // Atomic reference: the replacement of the entire map is atomic (no partial reading).
@@ -34,6 +38,7 @@ public class LobbyServerManager {
     public LobbyServerManager(TropicubeLobby plugin, RedisManager redisManager) {
         this.plugin = plugin;
         this.redisManager = redisManager;
+        this.io = new BackendIo(plugin);
     }
 
     /** Refreshes the list of servers from Redis (called asynchronously). */
@@ -148,7 +153,8 @@ public class LobbyServerManager {
 
     /** Asks the Velocity proxy to transfer the player via Redis. */
     public void connectToServer(org.bukkit.entity.Player player, String serverName) {
-        redisManager.publishCommand("PROXY", "CONNECT:" + player.getUniqueId() + ":" + serverName);
+        publishProxyCommand(player.getUniqueId(), "CONNECT:" + player.getUniqueId() + ":" + serverName,
+                "lobby.game-start-failed");
     }
 
     /** Returns the templateId for a given server type. */
@@ -222,7 +228,8 @@ public class LobbyServerManager {
 
     public void cancelMatchmaking(org.bukkit.entity.Player player) {
         activeMatchmakingCache.remove(player.getUniqueId());
-        redisManager.publishCommand("PROXY", "CANCEL_MATCHMAKING:" + player.getUniqueId());
+        publishProxyCommand(player.getUniqueId(), "CANCEL_MATCHMAKING:" + player.getUniqueId(),
+                "lobby.game-start-failed");
     }
 
     private void refreshRankedStats(List<TemplateInfo> templates) {
@@ -244,19 +251,41 @@ public class LobbyServerManager {
      */
     public void requestStartGame(org.bukkit.entity.Player player, String type) {
         getTemplateIdForType(type).ifPresentOrElse(
-                templateId -> redisManager.publishCommand("PROXY", "START_GAME:" + templateId + ":" + player.getUniqueId()),
+                templateId -> requestStartTemplate(player, templateId),
                 () -> player.sendMessage(LangHelper.component(player, "lobby.no-template-for-type", type))
         );
+    }
+
+    /** Publishes a proxy request off Paper and reports transport failure to the active player. */
+    public void publishProxyCommand(UUID playerId, String command, String failureKey) {
+        submitIo(() -> redisManager.publishCommand("PROXY", command)).exceptionally(failure -> {
+            if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, () -> {
+                Player player = Bukkit.getPlayer(playerId);
+                if (player != null) player.sendMessage(LangHelper.component(player, failureKey));
+            });
+            return null;
+        });
+    }
+
+    /** Submits an operation to the same bounded lane used by lobby requests. */
+    public java.util.concurrent.CompletableFuture<Void> submitIo(Runnable operation) {
+        return io.submit(operation);
+    }
+
+    @Override
+    public void close() {
+        io.close();
     }
 
     /** Requests one exact queue template, avoiding ambiguity between SheepWars modes. */
     public void requestStartTemplate(org.bukkit.entity.Player player, String templateId) {
         boolean available = templateCacheRef.get().stream().anyMatch(template -> template.id().equals(templateId));
         if (!available) {
-            player.sendMessage(LangHelper.component(player, "lobby.no-template-for-type", templateId));
+            player.sendMessage(LangHelper.component(player, "lobby.game-start-failed"));
             return;
         }
-        redisManager.publishCommand("PROXY", "START_GAME:" + templateId + ":" + player.getUniqueId());
+        publishProxyCommand(player.getUniqueId(), "START_GAME:" + templateId + ":" + player.getUniqueId(),
+                "lobby.game-start-failed");
     }
 
     /**

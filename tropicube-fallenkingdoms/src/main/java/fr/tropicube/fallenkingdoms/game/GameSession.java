@@ -50,8 +50,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Random;
-import java.nio.file.Files;
-import java.io.IOException;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.title.Title;
@@ -90,6 +88,7 @@ public final class GameSession {
     private final GlowingEntities glowingEntities;
     private final Map<UUID, Long> lootDepositWarnings = new HashMap<>();
     private BukkitTask countdownTask;
+    private boolean lockingWorld;
     private int countdownRemaining;
     private long startedAt;
     private GameResult result;
@@ -142,7 +141,7 @@ public final class GameSession {
     }
 
     public boolean cancelCountdown() {
-        if (state.state() != GameState.COUNTDOWN) return false;
+        if (state.state() != GameState.COUNTDOWN || lockingWorld) return false;
         if (countdownTask != null) countdownTask.cancel();
         boolean changed = transition(GameState.WAITING);
         if (changed) {
@@ -192,16 +191,31 @@ public final class GameSession {
             plugin.updateInstanceStatus(ServerInstance.Status.GAME_WAITING);
             return;
         }
-        if (!transition(GameState.PREPARATION)) {
-            transition(GameState.WAITING);
-            plugin.updateInstanceStatus(ServerInstance.Status.GAME_WAITING);
+        lockingWorld = true;
+        Map<UUID, KingdomId> allocations = new KingdomAllocator().allocate(roster, layout, kingdomCount,
+                settings.minPlayersPerKingdom(), settings.maxPlayersPerKingdom(), allocationRandom);
+        plugin.lockSessionWorld(sessionId).whenComplete((ignored, failure) -> {
+            if (!plugin.isEnabled()) return;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                lockingWorld = false;
+                if (state.state() != GameState.COUNTDOWN) return;
+                if (failure != null) {
+                    plugin.getLogger().log(java.util.logging.Level.SEVERE, "Impossible de verrouiller le monde FK", failure);
+                    abort();
+                    return;
+                }
+                finishStart(allocations);
+            });
+        });
+    }
+
+    private void finishStart(Map<UUID, KingdomId> allocations) {
+        var online = Bukkit.getOnlinePlayers().stream().map(Player::getUniqueId).collect(java.util.stream.Collectors.toSet());
+        if (!online.equals(allocations.keySet()) || !transition(GameState.PREPARATION)) {
+            abort();
             return;
         }
         lootChests.initialize(map);
-        Map<UUID, KingdomId> allocations = new KingdomAllocator().allocate(roster, layout, kingdomCount,
-                settings.minPlayersPerKingdom(), settings.maxPlayersPerKingdom(), allocationRandom);
-        try { Files.writeString(plugin.sessionMarker(),sessionId.toString()); }
-        catch(IOException failure){plugin.getLogger().log(java.util.logging.Level.SEVERE,"Impossible de verrouiller le monde FK",failure);abort();return;}
         allocations.forEach((id, kingdom) -> {
             PlayerSession runtime = new PlayerSession(id, kingdom);
             runtime.kitId(kitPreferences.getOrDefault(id, kits.defaultKit()));
@@ -600,7 +614,7 @@ public final class GameSession {
     public void abortForShutdown(){
         if(!state.state().active())return;
         GameResult aborted=new GameResult(sessionId,EndCause.ADMIN_ABORT,Set.of(),survivors(),Instant.now());
-        if(transition(GameState.ENDING)){result=aborted;plugin.finishInstance(aborted,players.values());}
+        if(transition(GameState.ENDING)){result=aborted;plugin.finishInstance(aborted, players.values(), 0);}
     }
 
     private void finish(GameResult result) {
@@ -612,11 +626,12 @@ public final class GameSession {
         Bukkit.getOnlinePlayers().forEach(this::restoreCombatAttributes);
         refreshAlliedGlowing();
         crystals.values().forEach(EnderCrystal::remove);
+        long presentationTicks = settings.resultDisplaySeconds() * 20L;
+        plugin.finishInstance(result, players.values(), presentationTicks);
         tasks.register(Bukkit.getScheduler().runTaskLater(plugin, () -> {
             tasks.cancelAll();
             transition(GameState.ENDED);
-            plugin.finishInstance(result, players.values());
-        }, settings.resultDisplaySeconds() * 20L));
+        }, presentationTicks));
     }
 
     public void shutdown() {

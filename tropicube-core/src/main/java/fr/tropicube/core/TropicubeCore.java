@@ -303,6 +303,14 @@ public class TropicubeCore extends JavaPlugin {
                     positiveConfig("clans.max-members", 50, 2),
                     positiveConfig("clans.max-officers", 5, 1),
                     positiveConfig("clans.weekly-contribution-cap", 5000, 1));
+            var matchRewards = new fr.tropicube.core.progression.MatchRewardOutbox(
+                    databaseManager, networkProgressionService, missionService, clanService,
+                    networkProgressionService::refreshDisplay);
+            getServer().getAsyncScheduler().runAtFixedRate(this, task -> matchRewards.drain()
+                    .exceptionally(failure -> {
+                        getLogger().log(Level.WARNING, "Échec de reprise des récompenses de partie", failure);
+                        return null;
+                    }), 2, 5, java.util.concurrent.TimeUnit.SECONDS);
             clanInvitations = new fr.tropicube.core.clan.ClanInvitations(clanService, notificationService);
             getServer().getAsyncScheduler().runAtFixedRate(this, task -> clanService.applySuccession(),
                     1, 24, java.util.concurrent.TimeUnit.HOURS);

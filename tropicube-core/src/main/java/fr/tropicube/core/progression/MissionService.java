@@ -69,6 +69,37 @@ public final class MissionService {
         }));
     }
 
+    /** Records match events against the assignments for the actual date of the match. */
+    public void progressMatchInTransaction(Connection connection, UUID playerId, java.time.Instant endedAt,
+                                           java.util.Map<String, Long> events) throws SQLException {
+        LocalDate date = endedAt.atZone(ROTATION_ZONE).toLocalDate();
+        ensureRotation(connection, playerId, Rotation.DAILY, date.toString(), 5, catalog.daily());
+        ensureRotation(connection, playerId, Rotation.WEEKLY, weeklyKey(date), 3, catalog.weekly());
+        List<Assignment> assignments = new ArrayList<>(load(connection, playerId, Rotation.DAILY, date.toString()));
+        assignments.addAll(load(connection, playerId, Rotation.WEEKLY, weeklyKey(date)));
+        try (PreparedStatement statement = connection.prepareStatement("""
+                UPDATE tropicube_mission_assignments
+                SET progress = LEAST(target, progress + ?),
+                    completed_at = CASE WHEN progress >= target THEN COALESCE(completed_at, ?) ELSE completed_at END
+                WHERE player_uuid = ? AND rotation_type = ? AND rotation_key = ? AND slot_index = ?
+                  AND rewarded_at IS NULL
+                """)) {
+            for (Assignment assignment : assignments) {
+                if (assignment.mission() == null) continue;
+                long amount = events.getOrDefault(assignment.mission().event(), 0L);
+                if (amount <= 0) continue;
+                statement.setLong(1, amount);
+                statement.setLong(2, endedAt.toEpochMilli());
+                statement.setString(3, playerId.toString());
+                statement.setString(4, assignment.rotation().name());
+                statement.setString(5, assignment.rotationKey());
+                statement.setInt(6, assignment.slot());
+                statement.addBatch();
+            }
+            statement.executeBatch();
+        }
+    }
+
     public CompletableFuture<ClaimResult> claim(UUID playerId, Rotation rotation, int slot) {
         return current(playerId).thenCompose(ignored -> database.supplyAsync(() -> claimNow(playerId, rotation, slot)));
     }
@@ -261,7 +292,14 @@ public final class MissionService {
 
     private void ensureRotation(UUID playerId, Rotation rotation, String key, int slots,
                                 List<MissionCatalog.Mission> definitions) throws SQLException {
-        List<Assignment> existing = load(playerId, rotation, key);
+        try (Connection connection = database.getConnection()) {
+            ensureRotation(connection, playerId, rotation, key, slots, definitions);
+        }
+    }
+
+    private void ensureRotation(Connection connection, UUID playerId, Rotation rotation, String key, int slots,
+                                List<MissionCatalog.Mission> definitions) throws SQLException {
+        List<Assignment> existing = load(connection, playerId, rotation, key);
         if (existing.size() >= slots) return;
         List<MissionCatalog.Mission> shuffled = new ArrayList<>(definitions);
         Collections.shuffle(shuffled, new Random(java.util.Objects.hash(playerId, key, catalog.version())));
@@ -269,16 +307,24 @@ public final class MissionService {
         Set<String> assigned = new HashSet<>();
         existing.forEach(value -> { occupied.add(value.slot()); assigned.add(value.mission().id()); });
         int definition = 0;
-        for (int slot = 0; slot < slots; slot++) {
-            if (occupied.contains(slot)) continue;
-            while (assigned.contains(shuffled.get(definition).id())) definition++;
-            MissionCatalog.Mission mission = shuffled.get(definition++);
-            database.executeUpdate("""
-                    INSERT IGNORE INTO tropicube_mission_assignments
-                        (player_uuid, rotation_type, rotation_key, slot_index, mission_id, progress, target, reroll_count)
-                    VALUES (?, ?, ?, ?, ?, 0, ?, 0)
-                    """, playerId.toString(), rotation.name(), key, slot, mission.id(), mission.target());
-            assigned.add(mission.id());
+        try (var insert = connection.prepareStatement("""
+                INSERT IGNORE INTO tropicube_mission_assignments
+                    (player_uuid, rotation_type, rotation_key, slot_index, mission_id, progress, target, reroll_count)
+                VALUES (?, ?, ?, ?, ?, 0, ?, 0)
+                """)) {
+            for (int slot = 0; slot < slots; slot++) {
+                if (occupied.contains(slot)) continue;
+                while (assigned.contains(shuffled.get(definition).id())) definition++;
+                MissionCatalog.Mission mission = shuffled.get(definition++);
+                insert.setString(1, playerId.toString());
+                insert.setString(2, rotation.name());
+                insert.setString(3, key);
+                insert.setInt(4, slot);
+                insert.setString(5, mission.id());
+                insert.setLong(6, mission.target());
+                insert.executeUpdate();
+                assigned.add(mission.id());
+            }
         }
     }
 
@@ -293,9 +339,14 @@ public final class MissionService {
     }
 
     private List<Assignment> load(UUID playerId, Rotation rotation, String key) throws SQLException {
+        try (Connection connection = database.getConnection()) {
+            return load(connection, playerId, rotation, key);
+        }
+    }
+
+    private List<Assignment> load(Connection connection, UUID playerId, Rotation rotation, String key) throws SQLException {
         List<Assignment> values = new ArrayList<>();
-        try (Connection connection = database.getConnection();
-             PreparedStatement statement = connection.prepareStatement("""
+        try (PreparedStatement statement = connection.prepareStatement("""
                      SELECT slot_index, mission_id, progress, target, completed_at, rewarded_at, reroll_count
                      FROM tropicube_mission_assignments
                      WHERE player_uuid = ? AND rotation_type = ? AND rotation_key = ? ORDER BY slot_index
@@ -315,7 +366,10 @@ public final class MissionService {
 
     static String dailyKey() { return LocalDate.now(ROTATION_ZONE).toString(); }
     static String weeklyKey() {
-        LocalDate date = LocalDate.now(ROTATION_ZONE);
+        return weeklyKey(LocalDate.now(ROTATION_ZONE));
+    }
+
+    private static String weeklyKey(LocalDate date) {
         WeekFields fields = WeekFields.ISO;
         return "%d-W%02d".formatted(date.get(fields.weekBasedYear()), date.get(fields.weekOfWeekBasedYear()));
     }

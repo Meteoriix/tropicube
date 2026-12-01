@@ -55,11 +55,23 @@ public class RedisManager {
             redis.call('SADD', KEYS[3], ARGV[2])
             return 1
             """;
+    private static final String UPDATE_INSTANCE_SCRIPT = """
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+            return 1
+            """;
+    private static final String GAME_RETURN_SCRIPT = """
+            if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+            if redis.call('GET', KEYS[2]) ~= 'READY' then
+                redis.call('SET', KEYS[2], ARGV[1], 'EX', 86400)
+            end
+            return 1
+            """;
     private static final String REMOVE_INSTANCE_SCRIPT = """
             redis.call('DEL', KEYS[1])
             redis.call('SREM', KEYS[2], ARGV[1])
             redis.call('SREM', KEYS[3], ARGV[1])
-            redis.call('DEL', KEYS[4], KEYS[5])
+            redis.call('DEL', KEYS[4], KEYS[5], KEYS[6])
             return 1
             """;
     private static final List<String> INSTANCE_REFERENCE_PATTERNS = List.of(
@@ -360,6 +372,47 @@ public class RedisManager {
     }
 
     /**
+     * Updates an existing snapshot with compare-and-set. The mutation may run again after a
+     * concurrent write. Returning false from the mutation declines an invalid transition.
+     */
+    public boolean updateExistingInstance(String instanceId, java.util.function.Predicate<ServerInstance> mutation) {
+        requireText(instanceId, "instanceId");
+        String key = KEY_PREFIX + "instance:" + instanceId;
+        RedisClient redis = redis();
+        for (int attempt = 0; attempt < 8; attempt++) {
+            String current = redis.get(key);
+            if (current == null) return false;
+            ServerInstance instance = ServerInstance.fromJson(current);
+            if (!mutation.test(instance)) return false;
+            if (Long.valueOf(1).equals(redis.eval(UPDATE_INSTANCE_SCRIPT, List.of(key),
+                    List.of(current, instance.toJson())))) return true;
+        }
+        throw new IllegalStateException("Concurrent instance updates did not settle: " + instanceId);
+    }
+
+    /** Updates a Paper game status without reviving or replacing a terminal instance. */
+    public boolean updateGameStatus(String instanceId, ServerInstance.Status next) {
+        return updateExistingInstance(instanceId, instance -> {
+            if (!instance.getStatus().allowsGameStatus(next)) return false;
+            instance.setStatus(next);
+            return true;
+        });
+    }
+
+    /** Requests player return immediately and grants teardown only after the result is durable. */
+    public void requestGameReturn(String instanceId, boolean persisted) {
+        requireText(instanceId, "instanceId");
+        redis().eval(GAME_RETURN_SCRIPT,
+                List.of(KEY_PREFIX + "instance:" + instanceId, KEY_PREFIX + "game:return:" + instanceId),
+                List.of(persisted ? "READY" : "PENDING"));
+    }
+
+    /** Returns the current handoff of a game, if its backend requested a return to the lobby. */
+    public String getGameReturn(String instanceId) {
+        return get("game:return:" + instanceId);
+    }
+
+    /**
      * Deletes a stopped instance of the three Redis structures.
      * serverType is required because the instance data may already have been deleted.
      */
@@ -371,7 +424,8 @@ public class RedisManager {
                 List.of(KEY_PREFIX + "instance:" + instanceId, KEY_PREFIX + "instances:active",
                         KEY_PREFIX + "instances:type:" + serverType,
                         KEY_PREFIX + "sw:game-started:" + instanceId,
-                        KEY_PREFIX + "sw:next-game:" + instanceId),
+                        KEY_PREFIX + "sw:next-game:" + instanceId,
+                        KEY_PREFIX + "game:return:" + instanceId),
                 List.of(instanceId));
     }
 
@@ -971,6 +1025,12 @@ public class RedisManager {
     }
 
     /** Removes a prefixed key from Redis. */
+    /** Deletes a value only when it is still owned by the caller. */
+    public boolean deleteIfValueMatches(String key, String value) {
+        return Long.valueOf(1).equals(redis().eval(DELETE_IF_VALUE_MATCHES_SCRIPT,
+                List.of(KEY_PREFIX + key), List.of(value)));
+    }
+
     public void delete(String key) {
         requireText(key, "key");
         redis().del(KEY_PREFIX + key);

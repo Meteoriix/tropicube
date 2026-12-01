@@ -226,6 +226,7 @@ public class TropicubeLobby extends JavaPlugin {
         if (clanMenus != null) clanMenus.close();
         if (core != null && core.getPlayerCenterMenu() != null) core.getPlayerCenterMenu().clearSettingsOpener();
         if (scoreboardManager != null) scoreboardManager.clearAll();
+        if (lobbyServerManager != null) lobbyServerManager.close();
         if (guiManager != null) guiManager.clearAll();
         if (redisManager != null) Thread.ofPlatform().daemon(false).name("tropicube-backend-close").start(redisManager::close);
         instance = null;

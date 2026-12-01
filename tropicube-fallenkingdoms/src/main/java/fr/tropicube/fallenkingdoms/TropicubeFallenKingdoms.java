@@ -28,7 +28,11 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.nio.file.Path;
 import java.nio.file.Files;
-import java.util.concurrent.TimeUnit;
+import java.io.UncheckedIOException;
+import java.nio.file.StandardOpenOption;
+import java.util.concurrent.CompletableFuture;
+import fr.tropicube.core.util.BackendIo;
+import fr.tropicube.core.util.GameCompletion;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import java.io.File;
@@ -42,6 +46,7 @@ import org.bukkit.plugin.ServicePriority;
 /** Boots one ephemeral Fallen Kingdoms Paper instance. */
 public final class TropicubeFallenKingdoms extends JavaPlugin {
     private final GameStateMachine stateMachine = new GameStateMachine();
+    private BackendIo io;
     private FallenKingdomsSettings settings;
     private GameSession session;
     private GameListener gameListener;
@@ -56,11 +61,15 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
         saveDefaultConfig();
         TropicubeCore core = (TropicubeCore) getServer().getPluginManager().getPlugin("TropicubeCore");
         if (core == null) { getServer().getPluginManager().disablePlugin(this); return; }
-        core.initializeBackend(this, () -> { }, this::finishStartup);
+        io = new BackendIo(this);
+        core.initializeBackend(this, () -> {
+            if (Files.exists(sessionMarker())) {
+                throw new IllegalArgumentException("ce volume contient une ancienne session; recréez l'instance");
+            }
+        }, this::finishStartup);
     }
     private void finishStartup() {
         try {
-            if(Files.exists(sessionMarker()))throw new IllegalArgumentException("ce volume contient une ancienne session; recréez l'instance");
             menuTemplates = new MenuTemplateRegistry(this);
             getServer().getServicesManager().register(UiReloadParticipant.class, menuTemplates, this,
                     ServicePriority.Normal);
@@ -118,6 +127,7 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
                 ProtectedBlockInteractionPolicy.class, blockInteractionPolicy);
         if (session != null) session.abortForShutdown();
         if (session != null) session.shutdown();
+        if (io != null) io.close();
         if (getServer().getPluginManager().getPlugin("TropicubeCore") instanceof TropicubeCore core) {
             if(languageChangeHandler!=null)core.getRedisManager().unsubscribeFromPlayerEvents(languageChangeHandler);
             core.backendStopped();
@@ -164,41 +174,51 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
     }
     public FallenKingdomsSettings settings() { return settings; }
     public GameStateMachine stateMachine() { return stateMachine; }
-    /** Publishes the terminal lifecycle command without blocking the Paper thread. */
-    public void finishInstance(GameResult result, Collection<PlayerSession> players) {
+    /** Freezes result data on Paper and arranges persistence and player return independently. */
+    public void finishInstance(GameResult result, Collection<PlayerSession> players, long presentationTicks) {
+        if (!isEnabled()) return;
         TropicubeCore core = (TropicubeCore) getServer().getPluginManager().getPlugin("TropicubeCore");
-        String instanceId = System.getenv("INSTANCE_ID");
         if (core == null) return;
-        Runnable transfer = () -> {
-            if (instanceId != null && !instanceId.isBlank()) core.getRedisManager().publishCommand("PROXY", "FINISH_GAME:" + instanceId);
-        };
-        if (result.cause() == EndCause.ADMIN_ABORT) { core.getDatabaseManager().runAsync(transfer); return; }
+        String instanceId = System.getenv("INSTANCE_ID");
         var networkResult = new NetworkGameResult(result.sessionId(), "fallenkingdoms", result.cause().name(),
                 result.winners().stream().map(Enum::name).collect(Collectors.toUnmodifiableSet()), result.endedAt(),
                 players.stream().map(player -> new NetworkGameResult.PlayerResult(player.playerId(),
                         result.winners().contains(player.kingdom()), result.cause() == EndCause.DRAW,
                         player.eliminations(), player.deaths(), player.objectives())).toList());
-        persistResult(new GameStatisticsService(core.getDatabaseManager(), core.getRedisManager()),networkResult,transfer,1);
+        var statistics = new GameStatisticsService(core.getDatabaseManager(), core.getRedisManager());
+        new GameCompletion(this, io, result.sessionId(),
+                () -> result.cause() == EndCause.ADMIN_ABORT
+                        ? CompletableFuture.completedFuture(null) : statistics.persist(networkResult),
+                () -> {
+                    if (instanceId != null && !instanceId.isBlank()) core.getRedisManager().requestGameReturn(instanceId, false);
+                },
+                () -> {
+                    if (instanceId != null && !instanceId.isBlank()) core.getRedisManager().requestGameReturn(instanceId, true);
+                }).start(presentationTicks);
     }
-    private void persistResult(GameStatisticsService service,NetworkGameResult result,Runnable transfer,int attempt){
-        service.persist(result).orTimeout(5,TimeUnit.SECONDS).whenComplete((inserted,failure)->{
-            if(failure==null){transfer.run();return;}
-            getLogger().log(java.util.logging.Level.SEVERE,"Échec de persistance du résultat "+result.matchId()+" (tentative "+attempt+")",failure);
-            if(attempt>=3){transfer.run();return;}
-            getServer().getScheduler().runTaskLaterAsynchronously(this,()->persistResult(service,result,transfer,attempt+1),20L*attempt);
+
+    private Path sessionMarker() {
+        return getDataFolder().toPath().resolve("active-session.lock");
+    }
+
+    /** Claims the disposable world before the Paper thread mutates it. */
+    public CompletableFuture<Void> lockSessionWorld(java.util.UUID sessionId) {
+        Path marker = sessionMarker();
+        return io.submit(() -> {
+            try {
+                Files.writeString(marker, sessionId.toString(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            } catch (java.io.IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
         });
     }
-    public Path sessionMarker(){return getDataFolder().toPath().resolve("active-session.lock");}
+
+    /** Publishes game transitions in Paper event order on the game's I/O lane. */
     public void updateInstanceStatus(ServerInstance.Status status) {
         TropicubeCore core = (TropicubeCore) getServer().getPluginManager().getPlugin("TropicubeCore");
         String instanceId = System.getenv("INSTANCE_ID");
         if (core == null || instanceId == null || instanceId.isBlank()) return;
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
-            ServerInstance instance = core.getRedisManager().getInstance(instanceId);
-            if (instance == null) return;
-            instance.setStatus(status);
-            core.getRedisManager().saveInstance(instance);
-        });
+        io.run(() -> core.getRedisManager().updateGameStatus(instanceId, status));
     }
     private void message(CommandSender sender, String key, Object... arguments) {
         TropicubeCore core = (TropicubeCore) getServer().getPluginManager().getPlugin("TropicubeCore");

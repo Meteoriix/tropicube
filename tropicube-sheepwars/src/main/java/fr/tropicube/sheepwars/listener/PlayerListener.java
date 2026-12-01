@@ -473,7 +473,7 @@ public class PlayerListener implements Listener {
                     .map(GamePlayer::getTeam).filter(team -> team == gp.getTeam()).isEmpty());
         }
 
-        Component prefix = Component.text(gp.getTeam().getDisplayName(), gp.getTeam().getColor(),
+        Component prefix = Component.text(LangHelper.get(player, gp.getTeam().languageKey()), gp.getTeam().getColor(),
                         TextDecoration.BOLD)
                 .append(Component.text(" " + PlayerDisplayName.resolve(player) + " > ", NamedTextColor.DARK_GRAY)
                         .decoration(TextDecoration.BOLD, false));

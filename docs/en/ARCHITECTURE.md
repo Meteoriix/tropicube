@@ -22,7 +22,7 @@ The local editor keeps Maven resources as the source of truth and Docker mirrors
 
 Game modules may depend on Core and Docker API, but they must never depend on another game's business classes.
 
-Fallen Kingdoms sessions consume an immutable `MapDefinition`; Cactus is only the first YAML entry and `MAP_ID` selects any enabled map. Its waiting room follows the SheepWars navigation while retaining a module-owned `menus.yml`, kingdom preferences, kits, and map voting. Core writes immutable results atomically to generic game result and aggregate tables, invalidates the statistics cache after commit, and then publishes `PROXY:FINISH_GAME:<instance>` for Velocity cleanup.
+Fallen Kingdoms sessions consume an immutable `MapDefinition`; Cactus is only the first YAML entry and `MAP_ID` selects any enabled map. Its waiting room follows the SheepWars navigation while retaining a module-owned `menus.yml`, kingdom preferences, kits, and map voting. Core writes immutable results atomically to generic game result and aggregate tables, invalidates the statistics cache after commit, and uses the game return protocol below for Velocity cleanup.
 
 The day calculation, heart alerts, and progressive loot remain inside Fallen Kingdoms. `GameDay`, `LootTables`, and `LootRoller` are pure Java domain objects. `LootChestService` loads map chunks asynchronously, then returns to the Paper scheduler for block validation and every block or inventory mutation. Chest positions belong to `MapDefinition`; active map chests carry persistent markers and thin Paper listeners enforce withdrawal-only access. None of these classes depends on SheepWars business code or warrants a Core extraction.
 
@@ -141,7 +141,7 @@ Core applies the ordered resources in `db/migration/index.txt` and records succe
 
 ## Shutdown
 
-Every plugin cancels scheduled work and closes pools or subscriptions during shutdown. A completed game sends `PROXY:FINISH_GAME:<instanceId>`; Velocity transfers remaining players, unregisters the backend, removes the container and its labelled ephemeral `/data` volume, and clears Redis state. On startup, Velocity also removes labelled game volumes whose containers no longer exist.
+Every plugin cancels scheduled work and closes pools or subscriptions during shutdown. Completed games use the return and teardown protocol below. On startup, Velocity also removes labelled game volumes whose containers no longer exist.
 
 Velocity mounts its runtime `/server` directory as `tmpfs`. The container seeds it from the immutable `/opt/tropicube/server` image directory on every start, and the data disappears automatically when the proxy stops. Deployment scripts remove a legacy anonymous `/server` volume once during migration.
 
@@ -162,3 +162,11 @@ Dynamic memory is reserved atomically before creation and reconstructed from act
 `tropicube_schema_checksums` records resource names and LF-normalized SHA-256 before migration execution, including interrupted DDL. Legacy history is checked against reviewed reference hashes. MySQL DDL still requires idempotent recovery. Backups and migrations share the `tropicube:core:schema` advisory lock.
 
 Redis diagnostic keys `tropicube:health:proxy` and `tropicube:health:backend:<instanceId>` are atomically replaced every 60 seconds with a 180-second TTL. They contain aggregate capacity, queues and readiness, never player information. They do not restore games.
+
+## Ranked admission and match completion
+
+Lobby writes a complete JSON request to `tropicube:matchmaking:request:<uuid>` and publishes `PROXY:REQUEST_MATCHMAKING:<uuid>`. Velocity checks the template, player and ranked party before queuing the request. Lobby reads `tropicube:matchmaking:reply:<uuid>`. Both keys expire after 10 seconds. Ranked queues live in Velocity memory with a 30-minute lifetime. The existing `matchmaking:player:<player>` and `sw:queue-since:<player>` mirrors retain that lifetime. One complete batch per template can hold a creation reservation. Cancellation or a newer request invalidates the previous reservation.
+
+Instance document updates compare the snapshot atomically and preserve other fields and the remaining TTL. Paper rejects stale lifecycle updates. Games write `tropicube:game:return:<id>` as `PENDING` to transfer players and advance it to `READY` after the SQL result commits. The key has a 24-hour TTL and does not roll back to `PENDING`. Velocity reconciles the handoff, waits if Lobby is unavailable and announces shutdown after Docker confirms deletion. Incomplete container or volume removal is retried every 15 seconds.
+
+Additive migration V015 creates `tropicube_match_reward_outbox`. SheepWars records its result, rating, mastery and one pending reward row per player in a single transaction. Any Core instance can replay a row. Its `(match_id, player_uuid)` key is deleted in the same transaction that applies its effects. A SQL rollback restores the row. Mission progress uses the match date. A crash before the first SQL commit can still lose an in-memory result.

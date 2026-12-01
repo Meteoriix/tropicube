@@ -7,21 +7,21 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /** Playable teams and associated visual metadata. */
 public enum GameTeam {
-    RED("Rouge", NamedTextColor.RED, DyeColor.RED),
-    BLUE("Bleu", NamedTextColor.BLUE, DyeColor.BLUE);
+    RED("sw.team-name-red", NamedTextColor.RED, DyeColor.RED),
+    BLUE("sw.team-name-blue", NamedTextColor.BLUE, DyeColor.BLUE);
 
-    private final String displayName;
+    private final String languageKey;
     private final NamedTextColor color;
     private final DyeColor dyeColor;
 
-    GameTeam(String displayName, NamedTextColor color, DyeColor dyeColor) {
-        this.displayName = displayName;
+    GameTeam(String languageKey, NamedTextColor color, DyeColor dyeColor) {
+        this.languageKey = languageKey;
         this.color = color;
         this.dyeColor = dyeColor;
     }
 
-    public String getDisplayName() {
-        return displayName;
+    public String languageKey() {
+        return languageKey;
     }
 
     public NamedTextColor getColor() {

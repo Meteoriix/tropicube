@@ -76,3 +76,5 @@ During development, `./deploy.ps1` and `./deploy.sh` directly redeploy verified 
 - [Changelog](docs/en/CHANGELOG.md)
 
 The French documentation remains canonical for existing operations, while the English pages mirror the same contracts and are generated under `docs-site/en/`.
+
+Ranked matchmaking assigns one backend per full batch. Match results survive the player transfer, and queued SheepWars rewards resume after a restart. See [Architecture](docs/en/ARCHITECTURE.md) and [Deployment](docs/en/DEPLOYMENT.md).

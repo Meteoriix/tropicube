@@ -129,23 +129,38 @@ public final class ClanService {
     public CompletableFuture<Void> recordRankedResult(UUID player, long seasonId, double ratingDelta) {
         return database.supplyAsync(() -> {
             try (Connection connection = database.getConnection()) {
-                Long clanId = memberClanId(connection, player);
-                if (clanId == null) return null;
-                database.executeUpdate("""
-                        INSERT INTO tropicube_clan_season_scores(clan_id, season_id, score, ranked_matches, updated_at)
-                        VALUES (?, ?, ?, 1, ?)
-                        ON DUPLICATE KEY UPDATE score = score + VALUES(score),
-                            ranked_matches = ranked_matches + 1, updated_at = VALUES(updated_at)
-                        """, clanId, seasonId, ratingDelta, System.currentTimeMillis());
-                ensureChallenges(connection, clanId, weekKey());
-                database.executeUpdate("""
-                        UPDATE tropicube_clan_challenges SET progress = LEAST(target, progress + 1),
-                            completed_at = CASE WHEN progress + 1 >= target THEN COALESCE(completed_at, ?) ELSE completed_at END
-                        WHERE clan_id = ? AND week_key = ? AND challenge_id = 'RANKED_MATCHES'
-                        """, System.currentTimeMillis(), clanId, weekKey());
-                return null;
+                connection.setAutoCommit(false);
+                try {
+                    recordRankedResultInTransaction(connection, player, seasonId, ratingDelta);
+                    connection.commit();
+                    return null;
+                } catch (SQLException | RuntimeException error) {
+                    connection.rollback();
+                    throw error;
+                }
             }
         });
+    }
+
+    /** Records a ranked contribution on the caller's transaction. */
+    public void recordRankedResultInTransaction(Connection connection, UUID player, long seasonId, double ratingDelta)
+            throws SQLException {
+        Long clanId = memberClanId(connection, player);
+        if (clanId == null) return;
+        long now = System.currentTimeMillis();
+        update(connection, """
+                INSERT INTO tropicube_clan_season_scores(clan_id, season_id, score, ranked_matches, updated_at)
+                VALUES (?, ?, ?, 1, ?)
+                ON DUPLICATE KEY UPDATE score = score + VALUES(score),
+                    ranked_matches = ranked_matches + 1, updated_at = VALUES(updated_at)
+                """, clanId, seasonId, ratingDelta, now);
+        String week = weekKey();
+        ensureChallenges(connection, clanId, week);
+        update(connection, """
+                UPDATE tropicube_clan_challenges SET progress = LEAST(target, progress + 1),
+                    completed_at = CASE WHEN progress + 1 >= target THEN COALESCE(completed_at, ?) ELSE completed_at END
+                WHERE clan_id = ? AND week_key = ? AND challenge_id = 'RANKED_MATCHES'
+                """, now, clanId, week);
     }
     public CompletableFuture<List<Ranking>> ranking(long seasonId, int limit) {
         return database.supplyAsync(() -> loadRanking(seasonId, Math.max(1, Math.min(limit, 100))));
@@ -347,41 +362,47 @@ public final class ClanService {
         try (Connection connection = database.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                MemberRow member = member(connection, player);
-                if (member == null) { connection.rollback(); return 0; }
-                String week = weekKey();
-                long used = member.contributionWeek().equals(week) ? member.weeklyContribution() : 0;
-                long accepted = Math.min(amount, Math.max(0, weeklyContributionCap - used));
-                if (accepted <= 0) { connection.rollback(); return 0; }
-                try (PreparedStatement update = connection.prepareStatement("""
-                        UPDATE tropicube_clan_members SET contribution_week = ?, weekly_contribution = ?,
-                            total_contribution = total_contribution + ?, last_active_at = ? WHERE player_uuid = ?
-                        """)) {
-                    update.setString(1, week); update.setLong(2, used + accepted); update.setLong(3, accepted);
-                    update.setLong(4, System.currentTimeMillis()); update.setString(5, player.toString()); update.executeUpdate();
-                }
-                try (PreparedStatement clan = connection.prepareStatement("""
-                        UPDATE tropicube_clans SET experience = experience + ?,
-                            level = 1 + FLOOR(SQRT((experience + ?) / 10000)), updated_at = ? WHERE id = ?
-                        """)) {
-                    clan.setLong(1, accepted); clan.setLong(2, accepted);
-                    clan.setLong(3, System.currentTimeMillis()); clan.setLong(4, member.clanId()); clan.executeUpdate();
-                }
-                ensureChallenges(connection, member.clanId(), week);
-                try (PreparedStatement challenge = connection.prepareStatement("""
-                        UPDATE tropicube_clan_challenges SET progress = LEAST(target, progress + ?),
-                            completed_at = CASE WHEN progress + ? >= target THEN COALESCE(completed_at, ?) ELSE completed_at END
-                        WHERE clan_id = ? AND week_key = ? AND challenge_id = 'CONTRIBUTION'
-                        """)) {
-                    challenge.setLong(1, accepted); challenge.setLong(2, accepted);
-                    challenge.setLong(3, System.currentTimeMillis()); challenge.setLong(4, member.clanId());
-                    challenge.setString(5, week); challenge.executeUpdate();
-                }
+                long accepted = contributeInTransaction(connection, player, amount);
                 connection.commit();
                 return accepted;
             } catch (SQLException | RuntimeException error) { connection.rollback(); throw error; }
             finally { connection.setAutoCommit(true); }
         }
+    }
+
+    /** Applies a clan XP contribution without committing the caller's transaction. */
+    public long contributeInTransaction(Connection connection, UUID player, long amount) throws SQLException {
+        MemberRow member = member(connection, player);
+        if (member == null) return 0;
+        String week = weekKey();
+        long used = member.contributionWeek().equals(week) ? member.weeklyContribution() : 0;
+        long accepted = Math.min(amount, Math.max(0, weeklyContributionCap - used));
+        if (accepted <= 0) return 0;
+        try (PreparedStatement update = connection.prepareStatement("""
+                UPDATE tropicube_clan_members SET contribution_week = ?, weekly_contribution = ?,
+                    total_contribution = total_contribution + ?, last_active_at = ? WHERE player_uuid = ?
+                """)) {
+            update.setString(1, week); update.setLong(2, used + accepted); update.setLong(3, accepted);
+            update.setLong(4, System.currentTimeMillis()); update.setString(5, player.toString()); update.executeUpdate();
+        }
+        try (PreparedStatement clan = connection.prepareStatement("""
+                UPDATE tropicube_clans SET experience = experience + ?,
+                    level = 1 + FLOOR(SQRT((experience + ?) / 10000)), updated_at = ? WHERE id = ?
+                """)) {
+            clan.setLong(1, accepted); clan.setLong(2, accepted);
+            clan.setLong(3, System.currentTimeMillis()); clan.setLong(4, member.clanId()); clan.executeUpdate();
+        }
+        ensureChallenges(connection, member.clanId(), week);
+        try (PreparedStatement challenge = connection.prepareStatement("""
+                UPDATE tropicube_clan_challenges SET progress = LEAST(target, progress + ?),
+                    completed_at = CASE WHEN progress + ? >= target THEN COALESCE(completed_at, ?) ELSE completed_at END
+                WHERE clan_id = ? AND week_key = ? AND challenge_id = 'CONTRIBUTION'
+                """)) {
+            challenge.setLong(1, accepted); challenge.setLong(2, accepted);
+            challenge.setLong(3, System.currentTimeMillis()); challenge.setLong(4, member.clanId());
+            challenge.setString(5, week); challenge.executeUpdate();
+        }
+        return accepted;
     }
 
     private int applySuccessionNow() throws SQLException {

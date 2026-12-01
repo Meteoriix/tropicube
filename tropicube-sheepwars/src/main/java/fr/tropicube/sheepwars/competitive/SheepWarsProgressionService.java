@@ -28,9 +28,7 @@ public final class SheepWarsProgressionService {
     public record Penalty(int recentStrikes, long until) {
         public boolean active(long now) { return until > now; }
     }
-    public record Completion(UUID matchId, long seasonId, Map<UUID, Double> ratingDeltas) {
-        public Completion { ratingDeltas = Map.copyOf(ratingDeltas); }
-    }
+
     private record PenaltyState(int recentStrikes, long lastAbandonAt, long until) {}
 
     private static final ZoneId SEASON_ZONE = ZoneId.of("Europe/Paris");
@@ -53,15 +51,15 @@ public final class SheepWarsProgressionService {
         this.seasonRewards = seasonRewards;
     }
 
-    public CompletableFuture<Completion> complete(String instanceId, SheepWarsMode mode, String mapId,
-                                                   String winningTeam, long startedAt,
-                                                   List<Participant> participants) {
+    /** Persists one immutable result and queues its rewards, using the session ID for retries. */
+    public CompletableFuture<Void> complete(UUID matchId, String instanceId, SheepWarsMode mode, String mapId,
+                                            String winningTeam, long startedAt, long endedAt,
+                                            List<Participant> participants) {
         List<Participant> snapshot = List.copyOf(participants);
-        return database.supplyAsync(() -> persistMatch(instanceId, mode, mapId, winningTeam, startedAt, snapshot))
-                .thenApply(completion -> {
-                    rewardPlayers(mode, winningTeam, completion, snapshot);
-                    return completion;
-                });
+        return database.supplyAsync(() -> {
+            persistMatch(matchId, instanceId, mode, mapId, winningTeam, startedAt, endedAt, snapshot);
+            return null;
+        });
     }
 
     public CompletableFuture<RatingView> rating(UUID playerId) {
@@ -186,9 +184,8 @@ public final class SheepWarsProgressionService {
         return database.supplyAsync(() -> loadPenalty(playerId));
     }
 
-    private Completion persistMatch(String instanceId, SheepWarsMode mode, String mapId, String winningTeam,
-                                    long startedAt, List<Participant> participants) throws SQLException {
-        UUID matchId = UUID.randomUUID();
+    private void persistMatch(UUID matchId, String instanceId, SheepWarsMode mode, String mapId, String winningTeam,
+                              long startedAt, long endedAt, List<Participant> participants) throws SQLException {
         try (Connection connection = database.getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -203,12 +200,15 @@ public final class SheepWarsProgressionService {
                     match.setString(2, instanceId == null || instanceId.isBlank() ? "local-" + matchId : instanceId);
                     match.setLong(3, seasonId); match.setString(4, mode.name()); match.setString(5, mapId);
                     match.setString(6, winningTeam); match.setLong(7, startedAt);
-                    match.setLong(8, System.currentTimeMillis()); match.setInt(9, masteryCatalog.version());
+                    match.setLong(8, endedAt); match.setInt(9, masteryCatalog.version());
                     match.executeUpdate();
+                } catch (java.sql.SQLIntegrityConstraintViolationException duplicate) {
+                    if (duplicate.getErrorCode() != 1062) throw duplicate;
+                    connection.rollback();
+                    return;
                 }
                 double redAverage = averageRating(connection, participants, "RED", seasonId);
                 double blueAverage = averageRating(connection, participants, "BLUE", seasonId);
-                java.util.Map<UUID, Double> ratingDeltas = new java.util.HashMap<>();
                 for (Participant participant : participants) {
                     CompetitiveRating before = loadRating(connection, participant.playerId(), seasonId);
                     CompetitiveRating after = before;
@@ -216,7 +216,6 @@ public final class SheepWarsProgressionService {
                         double score = winningTeam == null ? 0.5 : winningTeam.equals(participant.team()) ? 1 : 0;
                         double opponent = participant.team().equals("RED") ? blueAverage : redAverage;
                         after = RatingCalculator.update(before, opponent, score).rating();
-                        ratingDeltas.put(participant.playerId(), after.value() - before.value());
                         saveRating(connection, participant.playerId(), seasonId, after);
                     }
                     insertParticipant(connection, matchId, participant, mode.ranked() ? before.value() : null,
@@ -226,30 +225,20 @@ public final class SheepWarsProgressionService {
                     if (mode.kitMasteryEnabled() && participant.kit() != PlayerKit.NONE) {
                         addMastery(connection, participant, winningTeam);
                     }
+                    if (mode != SheepWarsMode.CUSTOM) {
+                        boolean won = participant.team().equals(winningTeam);
+                        fr.tropicube.core.progression.MatchRewardOutbox.enqueue(connection,
+                                new fr.tropicube.core.progression.MatchRewardOutbox.Reward(matchId, participant.playerId(),
+                                        java.time.Instant.ofEpochMilli(endedAt), won ? 150 : 100, won, participant.survived(),
+                                        participant.kills(), participant.sheepLaunched(), mode.ranked() ? seasonId : null,
+                                        after.value() - before.value()));
+                    }
                 }
                 connection.commit();
-                return new Completion(matchId, seasonId, ratingDeltas);
             } catch (SQLException | RuntimeException error) {
                 connection.rollback();
                 throw error;
             } finally { connection.setAutoCommit(true); }
-        }
-    }
-
-    private void rewardPlayers(SheepWarsMode mode, String winner, Completion completion, List<Participant> participants) {
-        if (mode == SheepWarsMode.CUSTOM) return;
-        for (Participant participant : participants) {
-            boolean won = winner != null && winner.equals(participant.team());
-            core.getNetworkProgressionService().addExperience(participant.playerId(), won ? 150 : 100);
-            core.getMissionService().progress(participant.playerId(), "MATCH_PLAYED", 1);
-            if (won) core.getMissionService().progress(participant.playerId(), "MATCH_WON", 1);
-            if (participant.survived()) core.getMissionService().progress(participant.playerId(), "MATCH_SURVIVED", 1);
-            if (participant.kills() > 0) core.getMissionService().progress(participant.playerId(), "PLAYER_KILL", participant.kills());
-            if (participant.sheepLaunched() > 0) core.getMissionService().progress(participant.playerId(), "SHEEP_LAUNCHED", participant.sheepLaunched());
-            if (mode.ranked()) {
-                core.getClanService().recordRankedResult(participant.playerId(), completion.seasonId(),
-                        completion.ratingDeltas().getOrDefault(participant.playerId(), 0.0));
-            }
         }
     }
 

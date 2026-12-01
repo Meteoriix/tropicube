@@ -68,13 +68,13 @@ def main():
             deadline = time.monotonic() + 240
             while time.monotonic() < deadline:
                 containers = command("docker", "ps", "-q", "--filter", "label=fr.tropicube.owner=" + project).splitlines()
-                ready = set()
+                ready = {}
                 for container in containers:
                     output = command("docker", "logs", container, timeout=15)
                     backend_logs[container] = output
                     if "TROPICUBE_BACKEND_READY" in output:
                         template = command("docker", "inspect", container, "--format", '{{index .Config.Labels "fr.tropicube.template-id"}}')
-                        ready.add(template)
+                        ready[template] = container
                 if {"lobby", "sheepwars", "fallenkingdoms"}.issubset(ready):
                     print("Isolated lot ready: Velocity, Lobby, SheepWars and Fallen Kingdoms")
                     break
@@ -83,6 +83,37 @@ def main():
             fatal_markers = ("[ERROR]", "Exception:", "java.lang.")
             if any(marker in output for output in backend_logs.values() for marker in fatal_markers):
                 raise RuntimeError("A backend logged an error or exception")
+            sheepwars = ready["sheepwars"]
+            instance_id = command("docker", "inspect", sheepwars, "--format",
+                                  '{{index .Config.Labels "fr.tropicube.instance-id"}}')
+            key = "tropicube:game:return:" + instance_id
+            volume = command("docker", "inspect", sheepwars, "--format",
+                             '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
+            if not instance_id or not volume:
+                raise RuntimeError("The smoke backend has no managed instance and data volume")
+
+            def handoff(*args):
+                return command("docker", "exec", project + "-redis", "sh", "-c",
+                               'export REDISCLI_AUTH="$REDIS_PASSWORD"; exec redis-cli "$@"', "sh", *args)
+
+            handoff("SET", key, "PENDING", "EX", "120")
+            time.sleep(7)
+            if command("docker", "inspect", sheepwars, "--format", "{{.State.Running}}") != "true":
+                raise RuntimeError("A backend awaiting persistence was stopped")
+            handoff("SET", key, "READY", "EX", "120")
+            deadline = time.monotonic() + 45
+            while time.monotonic() < deadline:
+                containers = command("docker", "ps", "-aq", "--no-trunc",
+                                     "--filter", "label=fr.tropicube.instance-id=" + instance_id).splitlines()
+                volumes = command("docker", "volume", "ls", "-q",
+                                  "--filter", "label=fr.tropicube.owner=" + project).splitlines()
+                if not containers and volume not in volumes and not handoff("GET", key):
+                    break
+                time.sleep(2)
+            else:
+                raise RuntimeError("Ready game did not complete container, volume and Redis cleanup")
+            print("Isolated game handoff: held while pending, then removed with its volume and Redis record")
+
             command(*compose, "stop", "velocity", timeout=180)
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline:

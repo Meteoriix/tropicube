@@ -8,6 +8,8 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import fr.tropicube.docker.client.DockerManager;
 import fr.tropicube.docker.client.RedisManager;
+import com.google.gson.Gson;
+import fr.tropicube.docker.model.MatchmakingRequest;
 import fr.tropicube.docker.model.ServerInstance;
 import fr.tropicube.docker.model.InstanceMode;
 import fr.tropicube.docker.model.ServerTemplate;
@@ -42,9 +44,14 @@ public class TropiServerManager {
     private final InFlightCreationRegistry<String, ServerInstance> matchmakingCreations =
             new InFlightCreationRegistry<>();
     private final MatchmakingWaitlist matchmakingWaitlist = new MatchmakingWaitlist();
+    private final Map<UUID, MatchmakingRequest> rankedRequests = new HashMap<>();
+    private final Set<String> rankedCreations = new HashSet<>();
+    private final Gson gson = new Gson();
     private final Map<String, Long> lastHealthyAt = new ConcurrentHashMap<>();
     private final Map<String, Long> emptySince = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<Boolean>> finishingGames = new ConcurrentHashMap<>();
+    private final Set<String> returningGames = ConcurrentHashMap.newKeySet();
+    private final Map<String, ServerInstance> pendingRemovals = new ConcurrentHashMap<>();
     // Scheduled executor for periodic tasks
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4);
 
@@ -67,9 +74,15 @@ public class TropiServerManager {
         ensureMinInstances();
         startAutoScaler();
         startHealthChecker();
+        scheduler.scheduleWithFixedDelay(this::retryPendingRemovals, 15, 15, TimeUnit.SECONDS);
+        scheduler.scheduleWithFixedDelay(this::reconcileGameReturns, 1, 3, TimeUnit.SECONDS);
         scheduler.scheduleAtFixedRate(() -> {
-            processRankedQueues();
-            publishRankedStats();
+            try {
+                processRankedQueues();
+                publishRankedStats();
+            } catch (RuntimeException failure) {
+                logger.warn("Échec du traitement des files classées", failure);
+            }
         }, 5, 5, TimeUnit.SECONDS);
         subscribeToProxyCommands();
         publishTemplates();
@@ -166,7 +179,7 @@ public class TropiServerManager {
                 String templateId = rest.substring(0, sep);
                 String sourceInstanceId = rest.substring(sep + 1);
                 ServerTemplate tpl = templates.get(templateId);
-                if (tpl == null || !tpl.isEnabled()) {
+                if (tpl == null || !tpl.isEnabled() || isRankedTemplate(templateId)) {
                     logger.warn(MessageStyle.log("PROXY", "<yellow>CREATE_GAME refusé pour template invalide : {}"), templateId);
                     return;
                 }
@@ -179,6 +192,11 @@ public class TropiServerManager {
                             logger.warn(MessageStyle.log("PROXY", "<yellow>Échec CREATE_GAME pour {} : {}"), sourceInstanceId, ex.getMessage());
                             return null;
                         });
+                return;
+            }
+
+            if (message.startsWith("PROXY:REQUEST_MATCHMAKING:")) {
+                acceptMatchmakingRequest(message.substring("PROXY:REQUEST_MATCHMAKING:".length()));
                 return;
             }
 
@@ -328,15 +346,27 @@ public class TropiServerManager {
     private void restoreActiveInstances() {
         List<ServerInstance> redisInstances = redisManager.getAllInstances();
         for (ServerInstance instance : redisInstances) {
+            if (instance.getStatus() == ServerInstance.Status.STOPPING
+                    || instance.getStatus() == ServerInstance.Status.STOPPED
+                    || instance.getStatus() == ServerInstance.Status.ERROR) {
+                if (instance.getContainerId() != null) {
+                    trackPendingRemoval(instance);
+                } else {
+                    purgeRedisInstance(instance);
+                }
+                continue;
+            }
             if (instance.getStatus() == ServerInstance.Status.GAME_WAITING || instance.getStatus() == ServerInstance.Status.GAME_STARTING ||
                     instance.getStatus() == ServerInstance.Status.GAME_PLAYING || instance.getStatus() == ServerInstance.Status.GAME_ENDING ||
                     instance.getStatus() == ServerInstance.Status.STARTING) {
                 try {
                     if (instance.getContainerId() == null
                             || !dockerManager.isContainerRunning(instance.getContainerId())) {
-                        purgeRedisInstance(instance);
-                        logger.warn(MessageStyle.log("PROXY", "<yellow>Instance Redis sans conteneur actif supprimée : {}"),
-                                instance.getServerName());
+                        if (instance.getContainerId() != null) {
+                            trackPendingRemoval(instance);
+                        } else {
+                            purgeRedisInstance(instance);
+                        }
                         continue;
                     }
                     dockerManager.reservePorts(instance);
@@ -423,11 +453,9 @@ public class TropiServerManager {
 
             } catch (Exception e) {
                 if (instance != null) {
-                    activeInstances.remove(instanceId, instance);
-                    redisManager.purgeInstance(instanceId, template.getServerType(), instance.getServerName());
                     try {
-                        dockerManager.removeServer(instance);
-                    } catch (Exception cleanupError) {
+                        removeStoppedInstance(instance);
+                    } catch (RuntimeException cleanupError) {
                         e.addSuppressed(cleanupError);
                     }
                 }
@@ -446,20 +474,51 @@ public class TropiServerManager {
         }));
     }
 
+    private void acceptMatchmakingRequest(String rawId) {
+        UUID requestId = UUID.fromString(rawId);
+        String payload = redisManager.get(MatchmakingRequest.REQUEST_PREFIX + requestId);
+        if (payload == null || !redisManager.deleteIfValueMatches(MatchmakingRequest.REQUEST_PREFIX + requestId, payload)) return;
+        MatchmakingRequest request = gson.fromJson(payload, MatchmakingRequest.class);
+        ServerTemplate template = templates.get(request.templateId());
+        boolean accepted = template != null && template.isEnabled() && !template.isMaintenanceMode()
+                && proxy.getPlayer(request.playerId()).isPresent()
+                && (!isRankedTemplate(template.getId()) || isCurrentRankedGroup(request, template));
+        if (accepted) queueForMatchmaking(template.getId(), request.playerId(), request);
+        redisManager.set(MatchmakingRequest.REPLY_PREFIX + requestId, Boolean.toString(accepted),
+                MatchmakingRequest.REQUEST_TTL_SECONDS);
+    }
+
+    private boolean isCurrentRankedGroup(MatchmakingRequest request, ServerTemplate template) {
+        var party = redisManager.getParty(request.playerId());
+        if (party != null && !party.isLeader(request.playerId())) return false;
+        if (request.members().size() > Math.max(1, template.getMaxPlayers() / 4)) return false;
+        if (!Set.copyOf(request.members()).equals(Set.copyOf(
+                MatchmakingRequest.followingMembers(party, request.playerId())))) return false;
+        return request.members().stream().allMatch(id -> proxy.getPlayer(id).isPresent()
+                && redisManager.get("sw:ranked-penalty:" + id) == null);
+    }
+
     /**
      * Adds a player to the queue of a classic template. An already reachable instance is used as a priority;
      * otherwise all players share the same creation in progress and will be transferred when it is ready.
      */
     private void queueForMatchmaking(String templateId, UUID playerId) {
-        String previousTemplate = matchmakingWaitlist.templateOf(playerId);
-        matchmakingWaitlist.remove(playerId);
-        if (previousTemplate != null && !previousTemplate.equals(templateId)) publishRankedStats(previousTemplate);
-        matchmakingWaitlist.add(templateId, playerId);
-        redisManager.set("matchmaking:player:" + playerId, templateId, 1800);
-        if (isRankedTemplate(templateId)) {
-            processRankedQueue(templateId);
-            return;
+        queueForMatchmaking(templateId, playerId, null);
+    }
+
+    private void queueForMatchmaking(String templateId, UUID playerId, MatchmakingRequest request) {
+        synchronized (matchmakingWaitlist) {
+            matchmakingWaitlist.remove(playerId);
+            rankedRequests.remove(playerId);
+            redisManager.set("matchmaking:player:" + playerId, templateId, MatchmakingRequest.QUEUE_TTL_SECONDS);
+            if (isRankedTemplate(templateId)) {
+                rankedRequests.put(playerId, Objects.requireNonNull(request));
+                redisManager.set("sw:queue-since:" + playerId, Long.toString(request.queuedAt()),
+                        MatchmakingRequest.QUEUE_TTL_SECONDS);
+            }
+            matchmakingWaitlist.add(templateId, playerId);
         }
+        if (isRankedTemplate(templateId)) return;
         findJoinableMatchmakingInstance(templateId, playerId).ifPresentOrElse(
                 instance -> dispatchMatchmakingPlayers(templateId, instance),
                 () -> ensureMatchmakingCreation(templateId));
@@ -469,57 +528,77 @@ public class TropiServerManager {
         templates.keySet().stream().filter(this::isRankedTemplate).forEach(this::processRankedQueue);
     }
 
-    /** Forms exact-capacity ranked batches with a rating window that widens while players wait. */
+    /** Claims one exact-capacity batch before issuing its dedicated Docker creation. */
     private void processRankedQueue(String templateId) {
         ServerTemplate template = templates.get(templateId);
-        if (template == null || !template.isEnabled()) return;
-        List<UUID> candidates = matchmakingWaitlist.snapshot(templateId).stream()
-                .filter(playerId -> proxy.getPlayer(playerId).isPresent()).toList();
-        if (candidates.isEmpty()) return;
-
-        UUID anchor = candidates.getFirst();
-        double anchorRating = queueDouble(anchor, "sw:queue-rating:", 1500);
-        long now = System.currentTimeMillis();
-        int anchorRange = ratingRange(now - queueLong(anchor, "sw:queue-since:", now));
-        int capacity = template.getMaxPlayers();
-        int maximumParty = Math.max(1, capacity / 4);
-        int occupied = 0;
-        List<UUID> selected = new ArrayList<>();
-        for (UUID candidate : candidates) {
-            int partySize = (int) queueLong(candidate, "sw:queue-size:", 1);
-            if (partySize < 1 || partySize > maximumParty) {
-                matchmakingWaitlist.remove(templateId, List.of(candidate));
-                clearMatchmakingPlayer(candidate);
-                redisManager.publishCommand("LOBBY", "GAME_START_FAILED:" + candidate);
-                continue;
+        if (template == null || !template.isEnabled() || template.isMaintenanceMode()) return;
+        List<MatchmakingRequest> batch;
+        synchronized (matchmakingWaitlist) {
+            if (rankedCreations.contains(templateId)) return;
+            List<MatchmakingRequest> candidates = new ArrayList<>();
+            long now = System.currentTimeMillis();
+            for (UUID playerId : matchmakingWaitlist.snapshot(templateId)) {
+                MatchmakingRequest request = rankedRequests.get(playerId);
+                if (request == null || now - request.queuedAt() >= MatchmakingRequest.QUEUE_TTL_SECONDS * 1000L
+                        || !isCurrentRankedGroup(request, template)) {
+                    failRankedRequest(templateId, playerId);
+                } else {
+                    candidates.add(request);
+                }
             }
-            double rating = queueDouble(candidate, "sw:queue-rating:", 1500);
-            int candidateRange = ratingRange(now - queueLong(candidate, "sw:queue-since:", now));
-            if (Math.abs(rating - anchorRating) > Math.max(anchorRange, candidateRange)) continue;
-            if (occupied + partySize > capacity) continue;
-            selected.add(candidate);
-            occupied += partySize;
-            if (occupied == capacity) break;
+            batch = RankedBatch.select(candidates, template.getMaxPlayers(),
+                    request -> ratingRange(now - request.queuedAt()));
+            if (batch.isEmpty()) return;
+            rankedCreations.add(templateId);
+            matchmakingWaitlist.remove(templateId, batch.stream().map(MatchmakingRequest::playerId).toList());
         }
-        if (occupied != capacity) return;
-        matchmakingWaitlist.remove(templateId, selected);
-        CompletableFuture<ServerInstance> creation = matchmakingCreations.getOrCreate(
-                templateId, () -> createServer(templateId, null, false, Collections.emptyMap()));
-        creation.whenComplete((instance, error) -> {
-            matchmakingCreations.remove(templateId, creation);
-            if (error != null) {
-                selected.forEach(this::clearMatchmakingPlayer);
-                selected.forEach(playerId -> redisManager.publishCommand("LOBBY", "GAME_START_FAILED:" + playerId));
-                return;
+        CompletableFuture<ServerInstance> creation;
+        try {
+            creation = createServer(templateId, null, false, Collections.emptyMap());
+        } catch (RuntimeException failure) {
+            creation = CompletableFuture.failedFuture(failure);
+        }
+        creation.whenComplete((instance, error) -> completeRankedCreation(template, batch, instance, error));
+    }
+
+    private void completeRankedCreation(ServerTemplate template, List<MatchmakingRequest> batch,
+                                        ServerInstance instance, Throwable failure) {
+        boolean dispatched = false;
+        try {
+            synchronized (matchmakingWaitlist) {
+                if (scheduler.isShutdown()) return;
+                boolean valid = failure == null && instance.getMaxPlayers() >= template.getMaxPlayers()
+                        && batch.stream().allMatch(request -> rankedRequests.get(request.playerId()) == request
+                                && isCurrentRankedGroup(request, template));
+                for (MatchmakingRequest request : batch) {
+                    UUID playerId = request.playerId();
+                    if (rankedRequests.get(playerId) != request) continue;
+                    if (valid) {
+                        clearMatchmakingPlayer(playerId);
+                        redisManager.publishCommand("PROXY", "CONNECT:" + playerId + ":" + instance.getServerName());
+                    } else {
+                        failRankedRequest(template.getId(), playerId);
+                    }
+                }
+                dispatched = valid;
             }
-            selected.forEach(playerId -> {
-                clearMatchmakingPlayer(playerId);
-                redisManager.delete("sw:queue-rating:" + playerId);
-                redisManager.delete("sw:queue-size:" + playerId);
-                redisManager.delete("sw:queue-since:" + playerId);
-                redisManager.publishCommand("PROXY", "CONNECT:" + playerId + ":" + instance.getServerName());
-            });
-        });
+        } catch (RuntimeException error) {
+            logger.warn("Échec de distribution du lot classé {}", template.getId(), error);
+            synchronized (matchmakingWaitlist) {
+                batch.forEach(request -> rankedRequests.remove(request.playerId(), request));
+            }
+        } finally {
+            synchronized (matchmakingWaitlist) {
+                rankedCreations.remove(template.getId());
+            }
+            if (!dispatched && instance != null && !scheduler.isShutdown()) stopServer(instance.getInstanceId());
+        }
+    }
+
+    private void failRankedRequest(String templateId, UUID playerId) {
+        matchmakingWaitlist.remove(templateId, List.of(playerId));
+        clearMatchmakingPlayer(playerId);
+        redisManager.publishCommand("LOBBY", "GAME_START_FAILED:" + playerId);
     }
 
     private boolean isRankedTemplate(String templateId) {
@@ -536,38 +615,24 @@ public class TropiServerManager {
         return (int) Math.min(maximum, initial + Math.max(0, waitingMillis / 1000 / step) * growth);
     }
 
-    private long queueLong(UUID playerId, String prefix, long fallback) {
-        try {
-            String value = redisManager.get(prefix + playerId);
-            return value == null ? fallback : Long.parseLong(value);
-        } catch (NumberFormatException ignored) { return fallback; }
-    }
-
-    private double queueDouble(UUID playerId, String prefix, double fallback) {
-        try {
-            String value = redisManager.get(prefix + playerId);
-            return value == null ? fallback : Double.parseDouble(value);
-        } catch (NumberFormatException ignored) { return fallback; }
-    }
-
-    /** Removes a player disconnected from any expectation of classic creation. */
+    /** Releases both a queued request and any reservation held by an in-flight batch. */
     public void removeFromMatchmaking(UUID playerId) {
-        matchmakingWaitlist.remove(playerId);
-        clearMatchmakingPlayer(playerId);
+        cancelMatchmaking(playerId);
     }
 
     private void cancelMatchmaking(UUID playerId) {
-        String templateId = matchmakingWaitlist.templateOf(playerId);
-        matchmakingWaitlist.remove(playerId);
-        clearMatchmakingPlayer(playerId);
-        if (templateId != null) publishRankedStats(templateId);
+        synchronized (matchmakingWaitlist) {
+            matchmakingWaitlist.remove(playerId);
+            clearMatchmakingPlayer(playerId);
+        }
     }
 
     private void clearMatchmakingPlayer(UUID playerId) {
-        redisManager.delete("matchmaking:player:" + playerId);
-        redisManager.delete("sw:queue-rating:" + playerId);
-        redisManager.delete("sw:queue-size:" + playerId);
-        redisManager.delete("sw:queue-since:" + playerId);
+        synchronized (matchmakingWaitlist) {
+            rankedRequests.remove(playerId);
+            redisManager.delete("matchmaking:player:" + playerId);
+            redisManager.delete("sw:queue-since:" + playerId);
+        }
     }
 
     private Optional<ServerInstance> findJoinableMatchmakingInstance(String templateId, UUID playerId) {
@@ -596,10 +661,13 @@ public class TropiServerManager {
                         }, 5, TimeUnit.SECONDS));
                         return;
                     }
-                    List<UUID> failedPlayers = matchmakingWaitlist.removeAll(templateId);
-                    failedPlayers.forEach(this::clearMatchmakingPlayer);
-                    failedPlayers.forEach(playerId -> redisManager.publishCommand(
-                            "LOBBY", "GAME_START_FAILED:" + playerId));
+                    List<UUID> failedPlayers;
+                    synchronized (matchmakingWaitlist) {
+                        failedPlayers = matchmakingWaitlist.removeAll(templateId);
+                        failedPlayers.forEach(this::clearMatchmakingPlayer);
+                        failedPlayers.forEach(playerId -> redisManager.publishCommand(
+                                "LOBBY", "GAME_START_FAILED:" + playerId));
+                    }
                     logger.warn(MessageStyle.log("PROXY", "<yellow>Échec de la création matchmaking {} pour {} joueur(s)"),
                             templateId, failedPlayers.size(), error);
                     return;
@@ -611,23 +679,25 @@ public class TropiServerManager {
     }
 
     private void dispatchMatchmakingPlayers(String templateId, ServerInstance instance) {
-        List<UUID> waitingPlayers = matchmakingWaitlist.removeAll(templateId);
-        if (waitingPlayers.isEmpty()) return;
+        synchronized (matchmakingWaitlist) {
+            List<UUID> waitingPlayers = matchmakingWaitlist.removeAll(templateId);
+            if (waitingPlayers.isEmpty()) return;
 
-        int availableSlots = Math.max(0, instance.getMaxPlayers() - instance.getOnlinePlayers());
-        int transferredPlayers = 0;
-        for (UUID playerId : waitingPlayers) {
-            if (proxy.getPlayer(playerId).isEmpty()) {
-                clearMatchmakingPlayer(playerId);
-                continue;
-            }
-            if (transferredPlayers < availableSlots) {
-                clearMatchmakingPlayer(playerId);
-                redisManager.publishCommand(
-                        "PROXY", "CONNECT:" + playerId + ":" + instance.getServerName());
-                transferredPlayers++;
-            } else {
-                matchmakingWaitlist.add(templateId, playerId);
+            int availableSlots = Math.max(0, instance.getMaxPlayers() - instance.getOnlinePlayers());
+            int transferredPlayers = 0;
+            for (UUID playerId : waitingPlayers) {
+                if (proxy.getPlayer(playerId).isEmpty()) {
+                    clearMatchmakingPlayer(playerId);
+                    continue;
+                }
+                if (transferredPlayers < availableSlots) {
+                    clearMatchmakingPlayer(playerId);
+                    redisManager.publishCommand(
+                            "PROXY", "CONNECT:" + playerId + ":" + instance.getServerName());
+                    transferredPlayers++;
+                } else {
+                    matchmakingWaitlist.add(templateId, playerId);
+                }
             }
         }
 
@@ -665,13 +735,15 @@ public class TropiServerManager {
     private void publishRankedStats(String templateId) {
         ServerTemplate template = templates.get(templateId);
         if (template == null || !isRankedTemplate(templateId)) return;
-        List<UUID> online = matchmakingWaitlist.snapshot(templateId).stream()
-                .filter(playerId -> proxy.getPlayer(playerId).isPresent()).toList();
+        List<MatchmakingRequest> online;
+        synchronized (matchmakingWaitlist) {
+            online = matchmakingWaitlist.snapshot(templateId).stream()
+                    .filter(playerId -> proxy.getPlayer(playerId).isPresent())
+                    .map(rankedRequests::get).filter(Objects::nonNull).toList();
+        }
         long now = System.currentTimeMillis();
-        int reservedPlayers = online.stream().mapToInt(playerId ->
-                (int) queueLong(playerId, "sw:queue-size:", 1)).sum();
-        long oldestSince = online.stream().mapToLong(playerId ->
-                queueLong(playerId, "sw:queue-since:", now)).min().orElse(now);
+        int reservedPlayers = online.stream().mapToInt(request -> request.members().size()).sum();
+        long oldestSince = online.stream().mapToLong(MatchmakingRequest::queuedAt).min().orElse(now);
         long oldestWaitSeconds = online.isEmpty() ? 0 : Math.max(0, (now - oldestSince) / 1000);
         String json = "{\"version\":1,\"templateId\":\"" + escape(templateId)
                 + "\",\"groups\":" + online.size()
@@ -703,65 +775,123 @@ public class TropiServerManager {
         InstanceStopAttempt preparation = prepareStop(instanceId);
         if (preparation == null) return CompletableFuture.completedFuture(false);
         ServerInstance instance = preparation.instance();
-        return transferPlayers(instance, 5).thenApplyAsync(_ -> {
-            boolean stopped = dockerManager.stopServer(instance);
-            if (stopped) {
-                proxy.getServer(instance.getServerName()).ifPresent(s ->
-                        proxy.unregisterServer(s.getServerInfo()));
-                dockerManager.removeServer(instance);
-                activeInstances.remove(instanceId);
-                emptySince.remove(instanceId);
-                lastHealthyAt.remove(instanceId);
-                purgeRedisInstance(instance);
-                redisManager.publishServerEvent("SERVER_STOPPED", instanceId + ":" + instance.getServerName());
-                logger.info(MessageStyle.log("PROXY", "<gray>Serveur arrêté : {}"), instance.getServerName());
-            } else {
+        return transferPlayers(instance, 5).thenApplyAsync(transferred -> {
+            if (!transferred || hasConnectedPlayers(instance) || !dockerManager.stopServer(instance)) {
                 restoreAfterFailedStop(preparation);
+                return false;
             }
-            return stopped;
+            return removeStoppedInstance(instance);
         }, scheduler);
     }
 
-    /**
-     * Forces the immediate shutdown of a server (SIGKILL).
-     * Migrates players, unregisters from Velocity and cleans Redis.
-     */
+    /** Transfers players before forcibly removing a dynamic instance. */
     public CompletableFuture<Boolean> killServer(String instanceId) {
         InstanceStopAttempt preparation = prepareStop(instanceId);
         if (preparation == null) return CompletableFuture.completedFuture(false);
         ServerInstance instance = preparation.instance();
-        return transferPlayers(instance, 3).thenApplyAsync(_ -> {
-            // Removes the instance from the Velocity registry.
-            proxy.getServer(instance.getServerName()).ifPresent(s ->
-                    proxy.unregisterServer(s.getServerInfo()));
+        return transferPlayers(instance, 3).thenApplyAsync(transferred -> {
+            if (!transferred || hasConnectedPlayers(instance)) {
+                restoreAfterFailedStop(preparation);
+                return false;
+            }
+            dockerManager.killServer(instance);
+            return removeStoppedInstance(instance);
+        }, scheduler);
+    }
 
-            boolean killed = dockerManager.killServer(instance);
-            dockerManager.removeServer(instance);
-            activeInstances.remove(instanceId);
-            emptySince.remove(instanceId);
-            lastHealthyAt.remove(instanceId);
+    private boolean removeStoppedInstance(ServerInstance instance) {
+        String instanceId = instance.getInstanceId();
+        synchronized (instance) {
+            if (activeInstances.get(instanceId) != instance) return false;
+            pendingRemovals.put(instanceId, instance);
+            instance.setStatus(ServerInstance.Status.STOPPING);
+            writeInstanceStatus(instance);
+            proxy.getServer(instance.getServerName()).ifPresent(s -> proxy.unregisterServer(s.getServerInfo()));
+            if (dockerManager.removeServer(instance) != DockerManager.RemovalResult.COMPLETE) return false;
             purgeRedisInstance(instance);
             redisManager.publishServerEvent("SERVER_STOPPED", instanceId + ":" + instance.getServerName());
-            logger.info(MessageStyle.log("PROXY", "<gray>Serveur tué (kill) : {}"), instance.getServerName());
-            return killed;
-        }, scheduler);
+            activeInstances.remove(instanceId, instance);
+            emptySince.remove(instanceId);
+            lastHealthyAt.remove(instanceId);
+            pendingRemovals.remove(instanceId, instance);
+            return true;
+        }
+    }
+
+    private void trackPendingRemoval(ServerInstance instance) {
+        instance.setStatus(ServerInstance.Status.STOPPING);
+        activeInstances.put(instance.getInstanceId(), instance);
+        pendingRemovals.put(instance.getInstanceId(), instance);
+    }
+
+    private void retryPendingRemovals() {
+        pendingRemovals.values().forEach(instance -> {
+            try {
+                removeStoppedInstance(instance);
+            } catch (RuntimeException failure) {
+                logger.warn("Nettoyage en attente pour {}", instance.getInstanceId(), failure);
+            }
+        });
     }
 
     private InstanceStopAttempt prepareStop(String instanceId) {
         ServerInstance instance = activeInstances.get(instanceId);
-        if (instance == null) return null;
+        if (instance == null || pendingRemovals.containsKey(instanceId)) return null;
         InstanceStopAttempt preparation = InstanceStopAttempt.begin(instance);
-        if (preparation != null) redisManager.saveInstance(instance);
+        if (preparation != null) {
+            try {
+                writeInstanceStatus(instance);
+            } catch (RuntimeException failure) {
+                preparation.restore();
+                throw failure;
+            }
+        }
         return preparation;
+    }
+
+    private void writeInstanceStatus(ServerInstance instance) {
+        ServerInstance.Status status = instance.getStatus();
+        redisManager.updateExistingInstance(instance.getInstanceId(), stored -> {
+            stored.setStatus(status);
+            return true;
+        });
     }
 
     private void restoreAfterFailedStop(InstanceStopAttempt preparation) {
         ServerInstance instance = preparation.instance();
         if (activeInstances.get(instance.getInstanceId()) != instance) return;
         preparation.restore();
-        redisManager.saveInstance(instance);
+        writeInstanceStatus(instance);
         logger.warn(MessageStyle.log("PROXY", "<yellow>Arrêt échoué pour {} : statut restauré à {}."),
                 instance.getServerName(), preparation.previousStatus());
+    }
+
+    private void reconcileGameReturns() {
+        for (ServerInstance instance : activeInstances.values()) {
+            String id = instance.getInstanceId();
+            if ("LOBBY".equalsIgnoreCase(instance.getServerType()) || pendingRemovals.containsKey(id)
+                    || finishingGames.containsKey(id) || returningGames.contains(id)) continue;
+            try {
+                String handoff = redisManager.getGameReturn(id);
+                if ("READY".equals(handoff)) {
+                    finishGameServer(id).exceptionally(failure -> {
+                        logger.warn("Finalisation en attente pour {}", id, failure);
+                        return false;
+                    });
+                } else if ("PENDING".equals(handoff)) {
+                    synchronized (instance) {
+                        if (!instance.getStatus().acceptsGameUpdates()) continue;
+                        instance.setStatus(ServerInstance.Status.GAME_ENDING);
+                    }
+                    if (hasConnectedPlayers(instance) && returningGames.add(id)) {
+                        transferPlayers(instance, 3).whenComplete((transferred, failure) -> returningGames.remove(id));
+                    }
+                }
+            } catch (RuntimeException failure) {
+                returningGames.remove(id);
+                logger.warn("Lecture de la fin de partie impossible pour {}", id, failure);
+            }
+        }
     }
 
     /** Actually transfers all players and then immediately destroys a completed minigame instance. */
@@ -776,34 +906,41 @@ public class TropiServerManager {
                 return CompletableFuture.completedFuture(false);
             }
             instance.setStatus(ServerInstance.Status.GAME_ENDING);
-            redisManager.saveInstance(instance);
+            writeInstanceStatus(instance);
         }
 
         CompletableFuture<Boolean> created = new CompletableFuture<>();
         CompletableFuture<Boolean> concurrent = finishingGames.putIfAbsent(instanceId, created);
         if (concurrent != null) return concurrent;
         created.whenComplete((_, _) -> finishingGames.remove(instanceId, created));
-        attemptFinishedGameTransfer(instance, created);
+        attemptFinishedGameTransfer(instance, created, System.nanoTime());
         return created;
     }
 
-    private void attemptFinishedGameTransfer(ServerInstance instance, CompletableFuture<Boolean> completion) {
+    private void attemptFinishedGameTransfer(ServerInstance instance, CompletableFuture<Boolean> completion,
+                                             long startedAt) {
         if (activeInstances.get(instance.getInstanceId()) != instance) {
             completion.complete(false);
             return;
         }
         transferPlayers(instance, 3).whenCompleteAsync((transferred, error) -> {
             if (error == null && Boolean.TRUE.equals(transferred) && !hasConnectedPlayers(instance)) {
-                killServer(instance.getInstanceId()).whenComplete((killed, killError) -> {
-                    if (killError != null) completion.completeExceptionally(killError);
-                    else completion.complete(killed);
-                });
-            } else {
-                logger.warn(MessageStyle.log("PROXY", "<yellow>Fin de partie en attente : tous les joueurs de {} ne sont pas encore au lobby"),
-                        instance.getServerName());
                 try {
-                    scheduler.schedule(
-                            () -> attemptFinishedGameTransfer(instance, completion), 1, TimeUnit.SECONDS);
+                    killServer(instance.getInstanceId()).whenComplete((killed, killError) -> {
+                        if (killError != null) completion.completeExceptionally(killError);
+                        else completion.complete(killed);
+                    });
+                } catch (RuntimeException failure) {
+                    completion.completeExceptionally(failure);
+                }
+            } else {
+                boolean delayed = System.nanoTime() - startedAt >= TimeUnit.SECONDS.toNanos(60);
+                if (delayed) {
+                    logger.warn("Retour au lobby bloqué depuis au moins une minute pour {}", instance.getServerName());
+                }
+                try {
+                    scheduler.schedule(() -> attemptFinishedGameTransfer(instance, completion, startedAt),
+                            delayed ? 30 : 1, TimeUnit.SECONDS);
                 } catch (RejectedExecutionException schedulingError) {
                     completion.completeExceptionally(schedulingError);
                 }
@@ -877,8 +1014,9 @@ public class TropiServerManager {
                     .map(instance -> exec.submit(() -> {
                         try {
                             dockerManager.stopServer(instance);
-                            dockerManager.removeServer(instance);
-                            purgeRedisInstance(instance);
+                            if (dockerManager.removeServer(instance) == DockerManager.RemovalResult.COMPLETE) {
+                                purgeRedisInstance(instance);
+                            }
                         } catch (Exception e) {
                             logger.warn(MessageStyle.log("PROXY", "<yellow>Erreur arrêt {}"), instance.getServerName(), e);
                         }
@@ -946,12 +1084,7 @@ public class TropiServerManager {
                         instance.setStatus(ServerInstance.Status.ERROR);
                         logger.error(MessageStyle.log("PROXY", "<red>Le serveur {} n'est pas devenu disponible."),
                                 instance.getServerName(), ex);
-                        try {
-                            dockerManager.removeServer(instance);
-                        } finally {
-                            activeInstances.remove(instance.getInstanceId(), instance);
-                            purgeRedisInstance(instance);
-                        }
+                        removeStoppedInstance(instance);
                         throw new CompletionException(ex);
                     }
                     instance.setStatus(ServerInstance.Status.GAME_WAITING);
@@ -1001,19 +1134,36 @@ public class TropiServerManager {
                 activeInstances.values().stream()
                         .filter(i -> i.getTemplateId().equals(template.getId()))
                         .filter(i -> i.getOnlinePlayers() == 0)
-                        .filter(i -> i.getStatus() == ServerInstance.Status.GAME_ENDING
-                                || i.getStatus() == ServerInstance.Status.GAME_WAITING)
+                        .filter(i -> i.getStatus() == ServerInstance.Status.GAME_WAITING)
                         .filter(i -> System.currentTimeMillis() / 1000
                                 - emptySince.getOrDefault(i.getInstanceId(), System.currentTimeMillis() / 1000)
                                 > template.getAutoStopDelay())
                         .filter(_ -> current > template.getMinInstances())
+                        .filter(this::canAutoStop)
                         .findFirst()
                         .ifPresent(i -> {
-                            logger.info(MessageStyle.log("PROXY", "<gray>Auto-stop serveur vide : {}"), i.getServerName());
-                            stopServer(i.getInstanceId());
+                            try {
+                                stopServer(i.getInstanceId()).exceptionally(error -> {
+                                    logger.warn("Arrêt automatique différé pour {}", i.getInstanceId(), error);
+                                    return false;
+                                });
+                            } catch (RuntimeException error) {
+                                logger.warn("Arrêt automatique différé pour {}", i.getInstanceId(), error);
+                            }
                         });
             }
         }), 30, 30, TimeUnit.SECONDS);
+    }
+
+    private boolean canAutoStop(ServerInstance instance) {
+        try {
+            ServerInstance stored = redisManager.getInstance(instance.getInstanceId());
+            return stored != null && stored.getStatus() == ServerInstance.Status.GAME_WAITING
+                    && redisManager.getGameReturn(instance.getInstanceId()) == null;
+        } catch (RuntimeException failure) {
+            logger.warn("État Redis indisponible pour {}", instance.getInstanceId(), failure);
+            return false;
+        }
     }
 
     private void startHealthChecker() {
@@ -1037,13 +1187,15 @@ public class TropiServerManager {
                 logger.warn(MessageStyle.log("PROXY", "<yellow>Health check échoué depuis {} s : {}"),
                         silentSeconds, instance.getServerName());
                 if (HealthCheckPolicy.isStale(lastHealthy, now, staleTimeoutSeconds)) {
-                    instance.setStatus(ServerInstance.Status.ERROR);
-                    redisManager.saveInstance(instance);
-                    killServer(instance.getInstanceId()).exceptionally(error -> {
-                        logger.error(MessageStyle.log("PROXY", "<red>Purge impossible après {} s sans healthcheck : {}"),
-                                staleTimeoutSeconds, instance.getServerName(), error);
-                        return false;
-                    });
+                    try {
+                        if (redisManager.getGameReturn(instance.getInstanceId()) != null) return;
+                        killServer(instance.getInstanceId()).exceptionally(error -> {
+                            logger.warn("Purge différée pour {}", instance.getInstanceId(), error);
+                            return false;
+                        });
+                    } catch (RuntimeException failure) {
+                        logger.warn("Purge différée pour {}", instance.getInstanceId(), failure);
+                    }
                 }
             }
         }), intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
@@ -1114,7 +1266,12 @@ public class TropiServerManager {
                         ? "proxy.whitelist-already-added"
                         : "proxy.whitelist-not-added", targetName);
             }
-            redisManager.saveInstance(instance);
+            redisManager.updateExistingInstance(instance.getInstanceId(), stored -> {
+                if (!stored.getStatus().acceptsGameUpdates()) return false;
+                if (add) stored.addWhitelistedPlayer(targetId);
+                else stored.removeWhitelistedPlayer(targetId);
+                return true;
+            });
         }
         return new WhitelistUpdate(add ? "proxy.whitelist-added" : "proxy.whitelist-removed", targetName);
     }
@@ -1155,7 +1312,11 @@ public class TropiServerManager {
             long now = System.currentTimeMillis() / 1000;
             if (count == 0) emptySince.putIfAbsent(instanceId, now);
             else emptySince.remove(instanceId);
-            redisManager.saveInstance(instance);
+            redisManager.updateExistingInstance(instanceId, stored -> {
+                if (!stored.getStatus().acceptsGameUpdates()) return false;
+                stored.setOnlinePlayers(count);
+                return true;
+            });
         }
     }
 

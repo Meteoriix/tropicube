@@ -52,6 +52,9 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
 public class GameManager {
 
     private final TropicubeSheepwars plugin;
+    private final fr.tropicube.core.util.BackendIo io;
+    private BukkitTask finishTask;
+    private UUID matchId;
     public final NamespacedKey gameStartKey;
     public final NamespacedKey gameStartCancelKey;
     public final NamespacedKey leaveItemKey;
@@ -83,6 +86,7 @@ public class GameManager {
 
     public GameManager(TropicubeSheepwars plugin) {
         this.plugin = plugin;
+        this.io = new fr.tropicube.core.util.BackendIo(plugin);
         this.gameStartKey = new NamespacedKey(plugin, "game_start_item");
         this.gameStartCancelKey = new NamespacedKey(plugin, "game_start_cancel_item");
         this.leaveItemKey = new NamespacedKey(plugin, "leave_game_item");
@@ -291,8 +295,9 @@ public class GameManager {
         gamePlayer.captureDisconnectState(player);
         disableGlowingFor(gamePlayer);
         String id = instanceId;
-        if (id != null && !id.isBlank()) plugin.getRedisManager().set(
-                "sw:left-game:" + player.getUniqueId(), id, ReconnectPolicy.PLAYER_GRACE_SECONDS);
+        UUID playerId = player.getUniqueId();
+        if (id != null && !id.isBlank()) io.run(() -> plugin.getRedisManager().set(
+                "sw:left-game:" + playerId, id, ReconnectPolicy.PLAYER_GRACE_SECONDS));
         BukkitTask old = reconnectTasks.remove(player.getUniqueId());
         if (old != null) old.cancel();
         reconnectTasks.put(player.getUniqueId(), Bukkit.getScheduler().runTaskLater(plugin,
@@ -309,7 +314,7 @@ public class GameManager {
             applyAbandonPenalty(player.getUniqueId());
             gamePlayer.setAlive(false);
             gamePlayer.setConnected(false);
-            plugin.getRedisManager().delete("sw:left-game:" + player.getUniqueId());
+            clearReconnectMarker(player.getUniqueId());
             disableGlowingFor(gamePlayer);
             checkWinCondition();
             plugin.getScoreboardManager().updateAll();
@@ -323,7 +328,7 @@ public class GameManager {
         if (task != null) task.cancel();
         gamePlayer.setConnected(true);
         cancelTeamForfeitIfActive(gamePlayer.getTeam());
-        plugin.getRedisManager().delete("sw:left-game:" + player.getUniqueId());
+        clearReconnectMarker(player.getUniqueId());
         resetPlayer(player);
         Location destination = gamePlayer.getDisconnectLocation();
         if (destination == null || destination.getWorld() == null) {
@@ -346,11 +351,17 @@ public class GameManager {
         GamePlayer player = players.get(playerId);
         if (state != GameState.PLAYING || player == null || player.isConnected() || !player.isAlive()) return;
         player.setAlive(false);
-        plugin.getRedisManager().delete("sw:left-game:" + playerId);
+        clearReconnectMarker(playerId);
         applyAbandonPenalty(playerId);
         cancelTeamForfeitIfActive(player.getTeam());
         broadcastLang("sw.reconnect-expired", playerId.toString().substring(0, 8));
         checkWinCondition();
+    }
+
+    private void clearReconnectMarker(UUID playerId) {
+        if (instanceId != null) {
+            io.run(() -> plugin.getRedisManager().deleteIfValueMatches("sw:left-game:" + playerId, instanceId));
+        }
     }
 
     private void applyAbandonPenalty(UUID playerId) {
@@ -463,7 +474,8 @@ public class GameManager {
     }
 
     public void sendToLobby(Player player) {
-        plugin.getRedisManager().publishCommand("PROXY", "CONNECT:" + player.getUniqueId() + ":lobby");
+        UUID playerId = player.getUniqueId();
+        io.run(() -> plugin.getRedisManager().publishCommand("PROXY", "CONNECT:" + playerId + ":lobby"));
     }
 
     private void resetPlayer(Player player) {
@@ -560,16 +572,17 @@ public class GameManager {
         }
         state = GameState.PLAYING;
         Bukkit.getOnlinePlayers().forEach(Player::closeInventory);
+        matchId = UUID.randomUUID();
         gameStartedAt = System.currentTimeMillis();
         updateInstanceStatus(ServerInstance.Status.GAME_PLAYING);
-        if (instanceId != null) {
+        if (instanceId != null) io.run(() -> {
             plugin.getRedisManager().set("sw:game-started:" + instanceId, "1", 7200);
             var selfInstance = plugin.getRedisManager().getInstance(instanceId);
             if (selfInstance != null && selfInstance.getTemplateId() != null
                     && NextGameCreationPolicy.shouldPrepare(hostUuid)) {
                 plugin.getRedisManager().publishCommand("PROXY", "CREATE_GAME:" + selfInstance.getTemplateId() + ":" + instanceId);
             }
-        }
+        });
         gameTime = Math.max(1, plugin.getConfig().getInt("default-settings.game-duration", 600));
 
         plugin.getSheepManager().reset();
@@ -632,7 +645,7 @@ public class GameManager {
         // Welcome title
             p.showTitle(Title.title(
                     Component.text(LangHelper.get(p.getUniqueId(), "sw.title-start"), gp.getTeam().getColor()),
-                    Component.text(LangHelper.get(p.getUniqueId(), "sw.subtitle-start", gp.getTeam().getDisplayName()), NamedTextColor.GRAY),
+                    Component.text(LangHelper.get(p.getUniqueId(), "sw.subtitle-start", LangHelper.get(p, gp.getTeam().languageKey())), NamedTextColor.GRAY),
                     Title.Times.times(Duration.ofMillis(500), Duration.ofSeconds(2), Duration.ofMillis(500))
             ));
             p.playSound(p.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 1.0F, 1.0F);
@@ -912,12 +925,16 @@ public class GameManager {
                         player.getKit(), player.getKills(), player.getSheepThrown(), player.isAlive()))
                 .toList();
         String mapName = selectedMap == null || selectedMap.getName() == null ? "unknown" : selectedMap.getName();
-        plugin.getProgressionService().complete(instanceId, mode, mapName,
-                        winner == null ? null : winner.name(), gameStartedAt, resultSnapshot)
-                .exceptionally(error -> {
-                    plugin.getLogger().log(java.util.logging.Level.SEVERE,
-                            MessageStyle.log("sw", "DATA", "<red>Échec de persistance du résultat de partie"), error);
-                    return null;
+        UUID finishedMatch = matchId;
+        String winningTeam = winner == null ? null : winner.name();
+        long startedAt = gameStartedAt;
+        long endedAt = System.currentTimeMillis();
+        var completion = new fr.tropicube.core.util.GameCompletion(plugin, io, finishedMatch,
+                () -> plugin.getProgressionService().complete(finishedMatch, instanceId, mode, mapName,
+                        winningTeam, startedAt, endedAt, resultSnapshot),
+                () -> prepareReturn(resultSnapshot.stream().map(SheepWarsProgressionService.Participant::playerId).toList()),
+                () -> {
+                    if (instanceId != null) plugin.getRedisManager().requestGameReturn(instanceId, true);
                 });
 
         Component endPrefix = MessageStyle.component("<sw>");
@@ -927,7 +944,7 @@ public class GameManager {
             restoreCombatAttributes(p);
             Component locTitle = winner == null
                     ? Component.text(LangHelper.get(p.getUniqueId(), "sw.title-draw"), NamedTextColor.YELLOW)
-                    : Component.text(LangHelper.get(p.getUniqueId(), "sw.title-winner", winner.getDisplayName()), winner.getColor());
+                    : Component.text(LangHelper.get(p.getUniqueId(), "sw.title-winner", LangHelper.get(p, winner.languageKey())), winner.getColor());
             p.showTitle(Title.title(
                     locTitle,
                     Component.text(LangHelper.get(p.getUniqueId(), "sw.subtitle-end"), NamedTextColor.GRAY),
@@ -956,46 +973,35 @@ public class GameManager {
         plugin.getScoreboardManager().updateAll();
 
         // Returns all players to the lobby after eight seconds and offers a rematch.
-        Bukkit.getScheduler().runTaskLater(plugin, this::sendAllToLobbyAndReset, 160L);
+        completion.start(160L);
+        finishTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            finishTask = null;
+            if (state != GameState.ENDING || !finishedMatch.equals(matchId)) return;
+            sendAllToLobbyAndReset();
+        }, 160L);
+    }
+
+    private void prepareReturn(List<UUID> participants) {
+        if (instanceId == null) return;
+        var redis = plugin.getRedisManager();
+        redis.delete("sw:game-started:" + instanceId);
+        if (!hostUuid.equals(NO_HOST)) redis.deleteIfValueMatches("host:" + hostUuid, instanceId);
+        String nextServer = redis.get("sw:next-game:" + instanceId);
+        var selfInstance = redis.getInstance(instanceId);
+        String serverType = selfInstance != null && selfInstance.getServerType() != null
+                ? selfInstance.getServerType() : "sheepwars";
+        String postGameValue = (nextServer != null ? nextServer : "") + "|" + serverType;
+        for (UUID uuid : participants) redis.set("post-game:" + uuid, postGameValue, 120);
+        redis.requestGameReturn(instanceId, false);
     }
 
     private void sendAllToLobbyAndReset() {
-        if (instanceId != null) plugin.getRedisManager().delete("sw:game-started:" + instanceId);
-        if (!hostUuid.equals(NO_HOST)) plugin.getRedisManager().delete("host:" + hostUuid);
-
-        String nextServer = instanceId != null ? plugin.getRedisManager().get("sw:next-game:" + instanceId) : null;
-        if (nextServer != null) plugin.getRedisManager().delete("sw:next-game:" + instanceId);
-
-        // Pass the type so the lobby can find or create an equivalent match.
-        var selfInstance = instanceId != null ? plugin.getRedisManager().getInstance(instanceId) : null;
-        String serverType = selfInstance != null && selfInstance.getServerType() != null
-                ? selfInstance.getServerType() : "sheepwars";
-
-        // The /playnext command consumes this marker in server|type format.
-        // The server remains empty when no instances have been pre-created.
-        String postGameValue = (nextServer != null ? nextServer : "") + "|" + serverType;
-        for (UUID uuid : players.keySet()) {
-            plugin.getRedisManager().set("post-game:" + uuid, postGameValue, 120);
+        for (GamePlayer gamePlayer : players.values()) {
+            Player player = gamePlayer.getBukkitPlayer();
+            if (player == null) continue;
+            player.sendMessage(LangHelper.component(player.getUniqueId(), "sw.replay-message"));
+            if (instanceId == null) sendToLobby(player);
         }
-
-        // Notify players they are being sent back
-        for (GamePlayer gp : players.values()) {
-            Player p = gp.getBukkitPlayer();
-            if (p == null) continue;
-            p.sendMessage(LangHelper.component(p.getUniqueId(), "sw.replay-message"));
-        }
-
-        if (instanceId != null && !instanceId.isBlank()) {
-            // Velocity waits for the transfers to complete, then kills the container and purges Redis.
-            plugin.getRedisManager().publishCommand("PROXY", "FINISH_GAME:" + instanceId);
-        } else {
-            // Local mode without orchestration: only preserve the return to the lobby.
-            for (UUID uuid : new HashSet<>(players.keySet())) {
-                Player player = Bukkit.getPlayer(uuid);
-                if (player != null) sendToLobby(player);
-            }
-        }
-
         players.clear();
         plugin.getSheepManager().reset();
         plugin.getScoreboardManager().clearAll();
@@ -1005,10 +1011,7 @@ public class GameManager {
 
     private void updateInstanceStatus(ServerInstance.Status status) {
         if (instanceId == null || instanceId.isBlank()) return;
-        ServerInstance instance = plugin.getRedisManager().getInstance(instanceId);
-        if (instance == null) return;
-        instance.setStatus(status);
-        plugin.getRedisManager().saveInstance(instance);
+        io.run(() -> plugin.getRedisManager().updateGameStatus(instanceId, status));
     }
 
     private void removeGameArrows() {
@@ -1055,12 +1058,11 @@ public class GameManager {
     public void publishConfiguredCapacityAsync() {
         if (instanceId == null || instanceId.isBlank()) return;
         int capacity = getMaxPlayers();
-        java.util.concurrent.CompletableFuture.runAsync(() -> {
-            ServerInstance instance = plugin.getRedisManager().getInstance(instanceId);
-            if (instance == null) return;
+        io.run(() -> plugin.getRedisManager().updateExistingInstance(instanceId, instance -> {
+            if (!instance.getStatus().acceptsGameUpdates()) return false;
             instance.setMaxPlayers(capacity);
-            plugin.getRedisManager().saveInstance(instance);
-        });
+            return true;
+        }));
     }
 
     // ============================================================
@@ -1293,6 +1295,8 @@ public class GameManager {
     }
 
     public void shutdown() {
+        if (finishTask != null) finishTask.cancel();
+        io.close();
         clearCombatEffects();
         if (currentTask != null) currentTask.cancel();
         currentTask = null;

@@ -4,6 +4,11 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ## Non publié
 
+### 2026-12-01
+
+- Réserve un serveur distinct à chaque lot classé et confirme l'inscription après l'acceptation de Velocity.
+- Dissocie le retour au lobby de la suppression Docker et rejoue les récompenses SheepWars après une interruption.
+
 ### 2026-09-30
 
 - Ajoute les moutons Bouclier et Repérage dans tous les modes SheepWars, des retours de combat discrets et une barre de combat personnalisable conservée entre instances.
