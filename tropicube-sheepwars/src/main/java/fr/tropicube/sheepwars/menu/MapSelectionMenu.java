@@ -133,11 +133,12 @@ public class MapSelectionMenu implements Listener {
         List<Component> lore = new ArrayList<>();
         lore.add(LangHelper.component(player, "sw.map-label-votes", voteCount)
                 .decoration(TextDecoration.ITALIC, false));
-        lore.add(Component.empty());
         if (isMyVote) {
             lore.add(LangHelper.component(player, "sw.map-label-voted")
                     .decoration(TextDecoration.ITALIC, false));
         }
+        lore.add(Component.empty());
+        lore.add(LangHelper.component(player, "sw.map-vote-action").decoration(TextDecoration.ITALIC, false));
 
         return new ItemBuilder(Material.FILLED_MAP)
                 .name(name)
@@ -152,11 +153,12 @@ public class MapSelectionMenu implements Listener {
                 .decoration(TextDecoration.ITALIC, false);
 
         List<Component> lore = new ArrayList<>();
-        lore.add(Component.empty());
         if (isSelected) {
             lore.add(LangHelper.component(player, "sw.map-label-selected")
                     .decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.empty());
         }
+        lore.add(LangHelper.component(player, "sw.map-pick-action").decoration(TextDecoration.ITALIC, false));
 
         return new ItemBuilder(Material.FILLED_MAP)
                 .name(name)

@@ -177,11 +177,13 @@ public final class SocialGUI {
                 .findFirst().map(member -> member.followEnabled()).orElse(false);
         inventory.setItem(51, new ItemBuilder(follow ? Material.LIME_DYE : Material.GRAY_DYE)
                 .name(LangHelper.get(player, follow
-                        ? "social.menu-follow-on" : "social.menu-follow-off")).build());
+                        ? "social.menu-follow-on" : "social.menu-follow-off"))
+                .lore(LangHelper.get(player, follow ? "general.menu-disable" : "general.menu-enable")).build());
         actions.put(51, new Action(ActionType.FOLLOW_TOGGLE, follow ? "off" : "on"));
         if (party.isLeader(player.getUniqueId())) {
             inventory.setItem(52, new ItemBuilder(Material.ENDER_PEARL)
-                    .name(LangHelper.get(player, "social.menu-warp")).build());
+                    .name(LangHelper.get(player, "social.menu-warp"))
+                    .lore(LangHelper.get(player, "social.menu-warp-action")).build());
             actions.put(52, new Action(ActionType.PARTY_WARP, ""));
         }
     }

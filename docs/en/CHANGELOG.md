@@ -6,6 +6,8 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-12-02
 
+- Standardize click hints across menus in French, English, German and Spanish, and add icons to actions and status labels.
+- Show the Games selector shortcuts and both adjustment speeds for SheepWars spawn weights.
 - Publish the NetherNet TCP signaling port alongside the UDP gameplay port for Bedrock access through Geyser.
 
 ### 2026-12-01

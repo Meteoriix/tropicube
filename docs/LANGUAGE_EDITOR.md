@@ -37,6 +37,10 @@ La validation reconnaît toutes les balises fournies par `StandardTags.defaults(
 
 La sérialisation conserve chaque chaîne YAML sur une seule ligne physique, quelle que soit sa longueur, afin de rester compatible avec la fusion de configuration des scripts de déploiement.
 
+Dans les menus, chaque geste occupe sa propre ligne de lore et suit le format `▶ Clic gauche : ouvrir la fiche du jeu`. Traduis le geste et l’action dans chaque langue. Pour un bouton à plusieurs gestes, sépare les lignes avec `<br>`. Place les pictogrammes d’état, comme `✔` ou `⚠`, devant le libellé de l’état. Le sélecteur Jeux affiche aussi le clic droit pour les jeux disposant de files classées et Maj + clic gauche pour les parties publiques. La molette déclenche le même raccourci lorsque le client envoie ce geste en mode créatif.
+
+Lors de la restauration d’un ancien catalogue Redis, Core remplace les libellés qui correspondent exactement aux anciennes valeurs embarquées et conserve les personnalisations.
+
 Toutes les ressources utilisent des placeholders nommés canoniques comme `{player}`, `{balance}` ou `{countdown}`. Deux emplacements qui reçoivent la même information réutilisent le même nom ; les anciens noms dérivés des clés de traduction ont été regroupés, tandis que les informations différentes disposent de noms explicites comme `{instance_id}`, `{notification_id}` ou `{request_id}`. Le placeholder global `{instance_name}` renvoie le nom visible de l'instance Paper courante (`SERVER_NAME`) ou, pour un message Velocity destiné à un joueur, le nom du serveur auquel il est connecté. `{player_grade}` renvoie le préfixe MiniMessage du grade du joueur destinataire, sans son pseudo ; Core le lit depuis son cache local et Velocity depuis le cache Redis alimenté à la connexion et lors d'un changement de grade. L'adaptateur interne des anciens appels Java ignore ces placeholders globaux lorsqu'il associe les arguments restants dans leur ordre déclaré, sans réintroduire de placeholder positionnel dans les fichiers de langue. Une valeur texte est échappée avant son insertion MiniMessage ; seul un composant explicitement riche conserve son style.
 
 ## Édition et sécurité

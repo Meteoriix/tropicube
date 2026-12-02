@@ -63,8 +63,9 @@ public final class RuntimeUiBundle {
             Files.write(temporary, content);
             // Redis can predate the JAR: the startup merge performed before restore is insufficient.
             if (id.startsWith("core/languages/")) {
-                ConfigUpdater.update(plugin, id.substring("core/".length()), temporary.toFile());
-                BundledLanguageMigrations.apply(id, temporary);
+                String resource = id.substring("core/".length());
+                ConfigUpdater.update(plugin, resource, temporary.toFile());
+                BundledLanguageMigrations.apply(plugin, id, resource, temporary);
             }
             moveAtomically(temporary, path);
         } finally {

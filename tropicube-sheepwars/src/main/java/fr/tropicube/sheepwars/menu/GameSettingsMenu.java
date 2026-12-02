@@ -124,26 +124,22 @@ public class GameSettingsMenu implements Listener {
         inv.setItem(10, new ItemBuilder(Material.PINK_WOOL)
                 .name(Component.text(LangHelper.get(player, "sw.settings-sheep-name"), NamedTextColor.LIGHT_PURPLE)
                         .decoration(TextDecoration.ITALIC, false))
-                .lore(Component.text(LangHelper.get(player, "sw.settings-sheep-lore"), NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false))
+                .lore(actionLine(player, "sw.settings-sheep-lore"))
                 .noTooltip().build());
         inv.setItem(12, new ItemBuilder(Material.BLAZE_POWDER)
                 .name(Component.text(LangHelper.get(player, "sw.settings-classes-name"), NamedTextColor.RED)
                         .decoration(TextDecoration.ITALIC, false))
-                .lore(Component.text(LangHelper.get(player, "sw.settings-classes-lore"), NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false))
+                .lore(actionLine(player, "sw.settings-classes-lore"))
                 .noTooltip().build());
         inv.setItem(14, new ItemBuilder(Material.IRON_SWORD)
                 .name(Component.text(LangHelper.get(player, "sw.settings-kits-name"), NamedTextColor.RED)
                         .decoration(TextDecoration.ITALIC, false))
-                .lore(Component.text(LangHelper.get(player, "sw.settings-kits-lore"), NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false))
+                .lore(actionLine(player, "sw.settings-kits-lore"))
                 .noTooltip().build());
         inv.setItem(16, new ItemBuilder(Material.COMPARATOR)
                 .name(Component.text(LangHelper.get(player, "sw.settings-options-name"), NamedTextColor.YELLOW)
                         .decoration(TextDecoration.ITALIC, false))
-                .lore(Component.text(LangHelper.get(player, "sw.settings-options-lore"), NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false))
+                .lore(actionLine(player, "sw.settings-options-lore"))
                 .noTooltip().build());
 
         // Launch / Cancel button
@@ -161,15 +157,13 @@ public class GameSettingsMenu implements Listener {
             return new ItemBuilder(Material.LIME_CONCRETE)
                     .name(Component.text(LangHelper.get(player, "sw.settings-launch-name"), NamedTextColor.GREEN)
                             .decoration(TextDecoration.ITALIC, false))
-                    .lore(Component.text(LangHelper.get(player, "sw.settings-launch-lore"), NamedTextColor.GRAY)
-                            .decoration(TextDecoration.ITALIC, false))
+                    .lore(actionLine(player, "sw.settings-launch-lore"))
                     .noTooltip().build();
         } else if (canCancel) {
             return new ItemBuilder(Material.RED_CONCRETE)
                     .name(Component.text(LangHelper.get(player, "sw.settings-cancel-launch-name"), NamedTextColor.RED)
                             .decoration(TextDecoration.ITALIC, false))
-                    .lore(Component.text(LangHelper.get(player, "sw.settings-cancel-launch-lore"), NamedTextColor.GRAY)
-                            .decoration(TextDecoration.ITALIC, false))
+                    .lore(actionLine(player, "sw.settings-cancel-launch-lore"))
                     .noTooltip().build();
         } else {
             return new ItemBuilder(Material.GRAY_CONCRETE)
@@ -232,30 +226,30 @@ public class GameSettingsMenu implements Listener {
         // Row 1: min-players (0-2) | max-players (4-6)
         if (isConfigurable("min-players")) {
             int min = cfg.getInt("default-settings.min-players", 2);
-            inv.setItem(0, minusItem());
+            inv.setItem(0, adjustmentItem(player, false, false));
             inv.setItem(1, displayItem(Material.OAK_SIGN, LangHelper.get(player, "sw.settings-min-players"), String.valueOf(min)));
-            inv.setItem(2, plusItem());
+            inv.setItem(2, adjustmentItem(player, true, false));
         }
         if (isConfigurable("max-players")) {
             int max = cfg.getInt("default-settings.max-players", 16);
-            inv.setItem(4, minusItem());
+            inv.setItem(4, adjustmentItem(player, false, false));
             inv.setItem(5, displayItem(Material.OAK_SIGN, LangHelper.get(player, "sw.settings-max-players"), String.valueOf(max)));
-            inv.setItem(6, plusItem());
+            inv.setItem(6, adjustmentItem(player, true, false));
         }
 
         // Row 2: countdown (9-11) | game-duration (13-15)
         if (isConfigurable("countdown")) {
             int countdown = cfg.getInt("default-settings.countdown", 10);
-            inv.setItem(9, minusItem());
+            inv.setItem(9, adjustmentItem(player, false, false));
             inv.setItem(10, displayItem(Material.CLOCK, LangHelper.get(player, "sw.settings-countdown-label"), countdown + "s"));
-            inv.setItem(11, plusItem());
+            inv.setItem(11, adjustmentItem(player, true, false));
         }
         if (isConfigurable("game-duration")) {
             int duration = cfg.getInt("default-settings.game-duration", 600);
-            inv.setItem(13, minusItem());
+            inv.setItem(13, adjustmentItem(player, false, false));
             inv.setItem(14, displayItem(Material.CLOCK, LangHelper.get(player, "sw.settings-duration-label"),
                     (duration / 60) + "m " + (duration % 60) + "s"));
-            inv.setItem(15, plusItem());
+            inv.setItem(15, adjustmentItem(player, true, false));
         }
 
         // Third row: deadline, random kits, start, vote and feedback.
@@ -269,13 +263,13 @@ public class GameSettingsMenu implements Listener {
                 delayLore.add(Component.text(LangHelper.get(player, "sw.settings-apocalypse-lore"), NamedTextColor.LIGHT_PURPLE)
                         .decoration(TextDecoration.ITALIC, false));
             }
-            inv.setItem(18, minusItem());
+            inv.setItem(18, adjustmentItem(player, false, false));
             inv.setItem(19, new ItemBuilder(Material.REPEATER)
                     .name(Component.text(LangHelper.get(player, "sw.settings-sheep-delay-label"), NamedTextColor.YELLOW)
                             .decoration(TextDecoration.ITALIC, false))
                     .lore(delayLore)
                     .noTooltip().build());
-            inv.setItem(20, plusItem());
+            inv.setItem(20, adjustmentItem(player, true, false));
         }
         if (isConfigurable("random-kits")) {
             inv.setItem(22, randomKitsItem(player, cfg.getBoolean("default-settings.random-kits", false)));
@@ -301,9 +295,9 @@ public class GameSettingsMenu implements Listener {
             int row = i / 3;
             int groupInRow = i % 3;
             int base = row * 9 + groupInRow * 3;
-            inv.setItem(base,     minusItem());
+            inv.setItem(base,     adjustmentItem(player, false, true));
             inv.setItem(base + 1, dropRatesItem(player, types[i]));
-            inv.setItem(base + 2, plusItem());
+            inv.setItem(base + 2, adjustmentItem(player, true, true));
         }
         inv.setItem(53, backItem(player));
         player.openInventory(inv);
@@ -327,7 +321,8 @@ public class GameSettingsMenu implements Listener {
                     Component.text(sheepDescription(player, type), NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
                     Component.empty(),
-                    toggleLine(player, enabled)
+                    toggleLine(player, enabled),
+                    actionLine(player, enabled ? "general.menu-disable" : "general.menu-enable")
                 )
                 .noTooltip().build();
     }
@@ -336,8 +331,7 @@ public class GameSettingsMenu implements Listener {
         return new ItemBuilder(Material.COMPARATOR)
                 .name(Component.text(LangHelper.get(player, "sw.settings-drop-rates-name"), NamedTextColor.YELLOW)
                         .decoration(TextDecoration.ITALIC, false))
-                .lore(Component.text(LangHelper.get(player, "sw.settings-drop-rates-lore"), NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false))
+                .lore(actionLine(player, "sw.settings-drop-rates-lore"))
                 .noTooltip().build();
     }
 
@@ -379,7 +373,8 @@ public class GameSettingsMenu implements Listener {
                     Component.text(kitDescription(player, kit), NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
                     Component.empty(),
-                    toggleLine(player, enabled)
+                    toggleLine(player, enabled),
+                    actionLine(player, enabled ? "general.menu-disable" : "general.menu-enable")
                 )
                 .noTooltip().build();
     }
@@ -398,7 +393,8 @@ public class GameSettingsMenu implements Listener {
                 .lore(Component.text(classDescription(player, playerClass), NamedTextColor.GRAY)
                         .decoration(TextDecoration.ITALIC, false),
                         Component.empty(),
-                        toggleLine(player, enabled)
+                        toggleLine(player, enabled),
+                        actionLine(player, enabled ? "general.menu-disable" : "general.menu-enable")
                 )
                 .noTooltip().build();
     }
@@ -436,16 +432,19 @@ public class GameSettingsMenu implements Listener {
                 .noTooltip().build();
     }
 
-    private ItemStack minusItem() {
-        return new ItemBuilder(Material.RED_STAINED_GLASS_PANE)
-                .name(Component.text("−", NamedTextColor.RED).decoration(TextDecoration.ITALIC, false))
-                .noTooltip().build();
-    }
-
-    private ItemStack plusItem() {
-        return new ItemBuilder(Material.GREEN_STAINED_GLASS_PANE)
-                .name(Component.text("+", NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false))
-                .noTooltip().build();
+    private ItemStack adjustmentItem(Player player, boolean increase, boolean dropRate) {
+        Material material = increase ? Material.GREEN_STAINED_GLASS_PANE : Material.RED_STAINED_GLASS_PANE;
+        var item = new ItemBuilder(material)
+                .name(Component.text(increase ? "+" : "−", increase ? NamedTextColor.GREEN : NamedTextColor.RED)
+                        .decoration(TextDecoration.ITALIC, false));
+        Component action = actionLine(player, increase ? "sw.settings-increase" : "sw.settings-decrease");
+        if (dropRate) {
+            item.lore(action, actionLine(player,
+                    increase ? "sw.settings-weight-increase-fast" : "sw.settings-weight-decrease-fast"));
+        } else {
+            item.lore(action);
+        }
+        return item.noTooltip().build();
     }
 
     private ItemStack randomKitsItem(Player player, boolean enabled) {
@@ -456,7 +455,8 @@ public class GameSettingsMenu implements Listener {
                     LangHelper.component(player, "sw.settings-random-kits-lore").color(NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
                     Component.empty(),
-                    toggleLine(player, enabled)
+                    toggleLine(player, enabled),
+                    actionLine(player, enabled ? "general.menu-disable" : "general.menu-enable")
                 )
                 .noTooltip().build();
     }
@@ -469,7 +469,8 @@ public class GameSettingsMenu implements Listener {
                         LangHelper.component(player, "sw.settings-auto-start-lore").color(NamedTextColor.GRAY)
                                 .decoration(TextDecoration.ITALIC, false),
                         Component.empty(),
-                        toggleLine(player, enabled)
+                        toggleLine(player, enabled),
+                        actionLine(player, enabled ? "general.menu-disable" : "general.menu-enable")
                 )
                 .noTooltip().build();
     }
@@ -482,7 +483,8 @@ public class GameSettingsMenu implements Listener {
                         LangHelper.component(player, "sw.settings-map-vote-lore").color(NamedTextColor.GRAY)
                                 .decoration(TextDecoration.ITALIC, false),
                         Component.empty(),
-                        toggleLine(player, enabled)
+                        toggleLine(player, enabled),
+                        actionLine(player, enabled ? "general.menu-disable" : "general.menu-enable")
                 )
                 .noTooltip().build();
     }
@@ -491,7 +493,13 @@ public class GameSettingsMenu implements Listener {
         return new ItemBuilder(Material.ARROW)
                 .name(Component.text(LangHelper.get(player, "sw.settings-back"), NamedTextColor.GRAY)
                         .decoration(TextDecoration.ITALIC, false))
+                .lore(actionLine(player, "lobby.back-button-lore"))
                 .noTooltip().build();
+    }
+
+    private Component actionLine(Player player, String key) {
+        return LangHelper.component(player, key).colorIfAbsent(NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false);
     }
 
     private Component toggleLine(Player player, boolean enabled) {

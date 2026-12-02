@@ -363,6 +363,30 @@ class YamlResourcesTest {
     }
 
     @Test
+    void menuHintsRenderEachGestureOnItsOwnLine() {
+        var gestures = Map.of(
+                "fr", List.of("Clic gauche :", "Clic droit :", "Maj + clic gauche :"),
+                "en", List.of("Left click:", "Right click:", "Shift + left click:"),
+                "de", List.of("Linksklick:", "Rechtsklick:", "Umschalt + Linksklick:"),
+                "es", List.of("Clic izquierdo:", "Clic derecho:", "Mayús + clic izquierdo:"));
+        for (String language : LANGUAGES) {
+            Map<String, Object> values = leafValues(Path.of("src/main/resources/languages", language + ".yml"));
+            List<String> expected = gestures.get(language);
+            for (String key : List.of("lobby.fk-custom-cycle", "center.mission-actions-daily")) {
+                var lines = ComponentLines.split(MessageStyle.component((String) values.get(key)));
+                assertEquals(2, lines.size(), key);
+                var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+                assertTrue(plain.serialize(lines.get(0)).startsWith("▶ " + expected.get(0) + " "), key);
+                assertTrue(plain.serialize(lines.get(1)).startsWith("▶ " + expected.get(1) + " "), key);
+            }
+            assertTrue(MessageStyle.plain((String) values.get("lobby.type-lore-shift-left-click"))
+                    .startsWith("▶ " + expected.get(2) + " "));
+            assertTrue(MessageStyle.plain((String) values.get("sw.settings-weight-increase-fast"))
+                    .startsWith("▶ " + expected.get(1) + " "));
+        }
+    }
+
+    @Test
     void gameSelectorUsesOnlyTheNeutralFrame() {
         YamlConfiguration menus = YamlConfiguration.loadConfiguration(
                 Path.of("../tropicube-lobby/src/main/resources/menus.yml").toFile());

@@ -158,14 +158,19 @@ public class ServerTypeSelectorGUI {
         int totalPlayers  = servers.stream().mapToInt(LobbyServerManager.ServerInfo::playerCount).sum();
         int onlineServers = (int) servers.stream().filter(LobbyServerManager.ServerInfo::isOnline).count();
 
+        List<String> lore = new ArrayList<>();
+        lore.add(LangHelper.get(player, "lobby.type-lore-online", onlineServers, servers.size()));
+        lore.add(LangHelper.get(player, "lobby.type-lore-players", totalPlayers));
+        lore.add("");
+        lore.add(LangHelper.get(player, "lobby.game-open-detail"));
+        if (!plugin.getLobbyServerManager().getRankedTemplatesForType(type).isEmpty()) {
+            lore.add(LangHelper.get(player, "lobby.type-lore-right-click"));
+        }
+        lore.add(LangHelper.get(player, "lobby.type-lore-shift-left-click"));
+
         ItemBuilder ib = new ItemBuilder(getTypeIcon(type))
                 .name("<yellow>" + displayType(player, type))
-                .lore(
-                        LangHelper.get(player, "lobby.type-lore-online", onlineServers, servers.size()),
-                        LangHelper.get(player, "lobby.type-lore-players", totalPlayers),
-                        "",
-                        LangHelper.get(player, "lobby.game-open-detail")
-                );
+                .lore(lore);
         if (onlineServers > 0) ib.glow(player);
         return ib.build();
     }

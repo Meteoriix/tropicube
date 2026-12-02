@@ -1,8 +1,10 @@
 package fr.tropicube.core.ui;
 
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.plugin.Plugin;
 
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -77,10 +79,12 @@ final class BundledLanguageMigrations {
 
     private BundledLanguageMigrations() {}
 
-    static void apply(String id, Path file) throws IOException {
+    static void apply(Plugin plugin, String id, String resource, Path file) throws IOException {
         List<ValueMigration> migrations = MIGRATIONS.get(id);
         if (migrations == null) return;
 
+        migrations = new ArrayList<>(migrations);
+        addMenuTextMigrations(plugin, resource, migrations);
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file.toFile());
         String normalized = Files.readString(file, StandardCharsets.UTF_8)
                 .replace("\r\n", "\n").replace('\r', '\n');
@@ -95,6 +99,24 @@ final class BundledLanguageMigrations {
             changed = true;
         }
         if (changed) Files.writeString(file, String.join("\n", lines), StandardCharsets.UTF_8);
+    }
+
+    private static void addMenuTextMigrations(Plugin plugin, String resource, List<ValueMigration> migrations)
+            throws IOException {
+        String locale = resource.substring("languages/".length(), resource.length() - ".yml".length());
+        try (var previous = new InputStreamReader(plugin.getResource("migrations/menu-text-defaults.yml"),
+                     StandardCharsets.UTF_8);
+             var current = new InputStreamReader(plugin.getResource(resource), StandardCharsets.UTF_8)) {
+            var oldValues = YamlConfiguration.loadConfiguration(previous).getConfigurationSection(locale);
+            var defaults = YamlConfiguration.loadConfiguration(current);
+            for (String key : oldValues.getKeys(true)) {
+                if (!oldValues.isString(key)) continue;
+                String replacement = defaults.getString(key);
+                if (replacement != null) {
+                    migrations.add(new ValueMigration(key, oldValues.getString(key), replacement));
+                }
+            }
+        }
     }
 
     private static int findScalarLine(List<String> lines, String path) {
@@ -119,16 +141,18 @@ final class BundledLanguageMigrations {
         int colon = line.indexOf(':');
         int comment = findComment(line, colon + 1);
         String suffix = comment < 0 ? "" : " " + line.substring(comment).stripLeading();
-        lines.set(index, line.substring(0, colon + 1) + " \""
-                + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" + suffix);
+        String encoded = value.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t");
+        lines.set(index, line.substring(0, colon + 1) + " \"" + encoded + "\"" + suffix);
         // SnakeYAML can wrap a localized scalar onto lines indented below the key.
         int indentation = line.length() - line.stripLeading().length();
         int end = index + 1;
-        while (end < lines.size()) {
-            String next = lines.get(end);
+        for (int candidate = end; candidate < lines.size(); candidate++) {
+            String next = lines.get(candidate);
             String trimmed = next.stripLeading();
-            if (next.length() - trimmed.length() <= indentation || trimmed.isEmpty() || trimmed.startsWith("#")) break;
-            end++;
+            if (trimmed.isEmpty()) continue;
+            if (next.length() - trimmed.length() <= indentation || trimmed.startsWith("#")) break;
+            end = candidate + 1;
         }
         lines.subList(index + 1, end).clear();
     }

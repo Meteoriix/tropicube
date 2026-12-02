@@ -124,6 +124,43 @@ class RuntimeUiBundleTest {
     }
 
     @Test
+    void restoredMenuTextsRefreshBundledValuesAndKeepCustomizedActions() throws Exception {
+        Plugin plugin = resourcePlugin();
+        var formerDefaults = YamlConfiguration.loadConfiguration(
+                Path.of("src/main/resources/migrations/menu-text-defaults.yml").toFile());
+        for (String locale : List.of("fr", "en", "de", "es")) {
+            String resource = "languages/" + locale + ".yml";
+            var oldValues = formerDefaults.getConfigurationSection(locale);
+            assertNotNull(oldValues);
+            var current = YamlConfiguration.loadConfiguration(Path.of("src/main/resources", resource).toFile());
+            var previous = new YamlConfiguration();
+            for (String key : oldValues.getKeys(true)) {
+                if (oldValues.isString(key)) {
+                    assertNotNull(current.getString(key), key);
+                    assertNotEquals(oldValues.getString(key), current.getString(key), key);
+                    previous.set(key, oldValues.getString(key));
+                }
+            }
+            String customizedKey = "lobby.game-open-detail";
+            previous.set(customizedKey, "<yellow>Custom game action");
+            Path target = directory.resolve(locale + ".yml");
+            byte[] generation = previous.saveToString().getBytes(StandardCharsets.UTF_8);
+            for (int restore = 0; restore < 2; restore++) {
+                RuntimeUiBundle.installFile(plugin, "core/" + resource, target, generation);
+                var actual = new YamlConfiguration();
+                actual.load(target.toFile());
+                assertEquals("<yellow>Custom game action", actual.getString(customizedKey));
+                for (String key : oldValues.getKeys(true)) {
+                    if (oldValues.isString(key) && !key.equals(customizedKey)) {
+                        assertEquals(current.getString(key), actual.getString(key), locale + ": " + key);
+                    }
+                }
+                generation = Files.readAllBytes(target);
+            }
+        }
+    }
+
+    @Test
     void failedCatalogMergePreservesInstalledFileAndCleansTemporaryFile() throws Exception {
         Path target = directory.resolve("fr.yml");
         Files.writeString(target, "social:\n  menu-title: Installed\n");

@@ -130,6 +130,10 @@ public class ClassKitSelectionMenu implements Listener {
             lore.add(LangHelper.component(uuid, "sw.label-selected")
                     .decoration(TextDecoration.ITALIC, false));
         }
+        if (enabled || pc == PlayerClass.NONE) {
+            lore.add(LangHelper.component(uuid, pc == PlayerClass.NONE ? "sw.class-clear-action" : "sw.class-open-kits-action")
+                    .decoration(TextDecoration.ITALIC, false));
+        }
 
         return new ItemBuilder(icon)
                 .name(name)
@@ -162,6 +166,10 @@ public class ClassKitSelectionMenu implements Listener {
                     .decoration(TextDecoration.ITALIC, false));
         } else if (selected) {
             lore.add(LangHelper.component(uuid, "sw.label-selected")
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        if (enabled) {
+            lore.add(LangHelper.component(uuid, "sw.kit-select-action")
                     .decoration(TextDecoration.ITALIC, false));
         }
 

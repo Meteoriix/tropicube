@@ -6,6 +6,8 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ### 2026-12-02
 
+- Harmonise les indications de clic dans les menus en français, anglais, allemand et espagnol, et ajoute des pictogrammes aux actions et aux états.
+- Affiche les raccourcis du sélecteur Jeux et les deux vitesses de réglage des fréquences d’apparition SheepWars.
 - Publie le port TCP de signalisation NetherNet en plus du port UDP de jeu pour l’accès Bedrock via Geyser.
 
 ### 2026-12-01

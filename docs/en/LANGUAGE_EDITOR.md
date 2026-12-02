@@ -37,6 +37,10 @@ Validation recognizes every tag supplied by `StandardTags.defaults()` in the pro
 
 Serialization keeps each YAML string on one physical line regardless of length so that it remains compatible with the deployment scripts' configuration merge.
 
+In menus, give each gesture its own lore line using the format `▶ Left click: open the game page`. Translate the gesture and the action in each language. Use `<br>` to separate gestures on the same button. Put status icons such as `✔` or `⚠` before the status label. The Games selector also shows right click for games with ranked queues and Shift + left click for public games. Middle click triggers the same shortcut when the client sends it in Creative mode.
+
+When restoring an older Redis catalog, Core refreshes labels that exactly match former bundled values and preserves custom text.
+
 All resources use canonical named placeholders such as `{player}`, `{balance}`, or `{countdown}`. Locations receiving the same information reuse the same name; legacy names derived from translation keys have been consolidated, while distinct data uses explicit names such as `{instance_id}`, `{notification_id}`, or `{request_id}`. The global `{instance_name}` placeholder returns the visible name of the current Paper instance (`SERVER_NAME`) or, for a player-targeted Velocity message, the name of the server the player is connected to. `{player_grade}` returns the recipient player's MiniMessage-formatted grade prefix without their username; Core reads it from its local cache and Velocity from the Redis cache populated on login and grade changes. The internal adapter skips these global placeholders when mapping remaining legacy Java arguments in declaration order, without reintroducing positional placeholders in language files. Plain values are escaped before MiniMessage insertion; only explicitly rich components preserve styling.
 
 ## Editing and safety
