@@ -20,7 +20,7 @@ For a menu, `frame` is `network`, `neutral`, or `none`. Each dynamic region decl
 | `VELOCITY_FORWARDING_SECRET` | Shared Velocity/Paper forwarding secret |
 | `TROPICUBE_PROJECT_PATH` | Absolute Docker-host project path used for bind mounts |
 | `TOTP_MASTER_KEY` | Base64-encoded AES-256 key used to encrypt staff TOTP secrets |
-| `BEDROCK_PORT` | Public Geyser UDP port from `1` to `65535` (`19132` by default) |
+| `BEDROCK_PORT` | Public Geyser port for TCP NetherNet signaling and UDP gameplay, from `1` to `65535` (`19132` by default) |
 
 The TOTP key must encode exactly 32 random bytes, for example with `openssl rand -base64 32`. Losing it makes existing enrollments unreadable. When absent, Core starts but deliberately keeps protected staff commands locked.
 
@@ -53,7 +53,7 @@ Velocity also accepts the following operational settings:
 
 Both plugins run on Velocity only. `Dockerfile.velocity` downloads the official Geyser-Velocity `2.12.1-b1317` and Floodgate-Velocity `2.2.5-b141` artifacts from pinned build URLs and verifies pinned SHA-256 values. Third-party JARs stay out of Git. Before upgrading, verify Java `26.3` and current Bedrock support, then update the URLs, hashes, configuration comments, tests, and documentation together.
 
-`dockerfiles/configs/Geyser-Velocity/config.yml` uses Geyser schema `config-version: 7`, listens on `0.0.0.0:${CFG_BEDROCK_PORT}`, advertises the same UDP port, and requires Floodgate authentication. Direct connection remains enabled. Command suggestions are disabled and Bedrock scaffolding is blocked for SheepWars parity.
+`dockerfiles/configs/Geyser-Velocity/config.yml` is a `config-version: 7` template that the pinned Geyser build migrates on startup. Geyser listens on `0.0.0.0:${CFG_BEDROCK_PORT}` over TCP for built-in NetherNet signaling and UDP for WebRTC gameplay, with Floodgate authentication. Direct connection remains enabled. Command suggestions are disabled and Bedrock scaffolding is blocked for SheepWars parity.
 
 Custom content and Geyser's integrated pack are enabled and required. The pack improves Bedrock inventory rendering; `custom_mappings/tropicube-heads.json` pre-registers all fourteen static HeadDatabase textures used by menus, including Social's A, C, F, G, and P letters, so they are not replaced with a Steve head. Any new HeadDatabase icon must add its texture hash to this file, followed by a Velocity image rebuild and restart to regenerate the Bedrock pack. Player skins resolved after login cannot enter that already-built pack, so Bedrock interfaces use explicit vanilla icons for those dynamic entries while Java keeps player heads.
 

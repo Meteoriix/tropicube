@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
     J[Joueurs Java] -->|TCP 25565| V[Velocity]
-    B[Joueurs Bedrock] -->|UDP 19132| G[Geyser]
+    B[Joueurs Bedrock] -->|TCP et UDP 19132| G[Geyser]
     G --> F[Floodgate]
     F --> V
     V --> L[Paper Lobby]

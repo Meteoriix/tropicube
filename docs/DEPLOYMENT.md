@@ -15,7 +15,7 @@ Le profil Compose facultatif `language-editor` démarre LibreTranslate sur local
 - Maven Wrapper épinglé à 3.10.2 ;
 - Docker Engine récent et daemon démarré ;
 - plugin Docker Compose v2 (`docker compose`, pas l'ancien binaire `docker-compose`) ;
-- ports hôte `25565/tcp`, `${BEDROCK_PORT:-19132}/udp`, `3306`, `6379`, et éventuellement `8080`/`8081`, disponibles ;
+- ports hôte `25565/tcp`, `${BEDROCK_PORT:-19132}` en TCP et UDP, `3306`, `6379`, et éventuellement `8080`/`8081`, disponibles ;
 - mémoire suffisante pour Velocity, MySQL, Redis, le Lobby maintenu au démarrage et les instances de jeu créées à la demande. Prévoir au minimum 8 Gio pour un environnement de test confortable, davantage en production.
 
 Les versions Java et Maven sont aussi contrôlées par Maven Enforcer. Les images Minecraft utilisées sont des images Linux : même sous Windows, Docker doit fonctionner en mode conteneurs Linux.
@@ -210,9 +210,9 @@ Vérifier ensuite :
 - absence d'erreur d'initialisation du plugin Velocity ;
 - création d'au moins un lobby ;
 - connexion d'un compte Minecraft officiel sur `hôte:25565` ;
-- connexion d'un compte Bedrock/Xbox sur `hôte:BEDROCK_PORT` en UDP, avec pseudo Floodgate préfixé par `.` côté Java ;
+- réponse HTTP de la signalisation NetherNet sur `http://hôte:BEDROCK_PORT/v1/join`, puis connexion d’un compte Bedrock/Xbox sur `hôte:BEDROCK_PORT` avec pseudo Floodgate préfixé par `.` côté Java ;
 - acceptation automatique du pack obligatoire Geyser, menus sans vitres décoratives, affichage des quatorze icônes HeadDatabase, dont les lettres Social localisées, et remplacement des têtes de joueur dynamiques par leurs icônes d'état sans tête de Steve ;
-- depuis la console Velocity, `geyser connectiontest <hôte-public> <BEDROCK_PORT>` après ouverture du pare-feu et de la redirection UDP ;
+- depuis la console Velocity, `geyser connectiontest <hôte-public> <BEDROCK_PORT>` après avoir autorisé et redirigé le port en TCP et UDP ;
 - `/server`, transfert vers SheepWars et retour `/hub` ;
 - en partie SheepWars, présence d'un seul bloc power-up, changement d'emplacement après activation et résumé final sans balise MiniMessage littérale ;
 - fin d'une partie SheepWars, retour de tous les joueurs au lobby puis disparition immédiate du conteneur avec `docker compose ps` ;

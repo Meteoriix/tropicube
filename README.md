@@ -61,7 +61,7 @@ chmod +x deploy.sh
 
 Pendant le développement, relancer cette même commande redéploie directement les images vérifiées : elle recrée Velocity sans mode maintenance, sauvegarde ni délai de drain, et interrompt les parties dynamiques en cours. Pour une livraison de production, construire d'abord un lot avec `-SkipRestart` / `--skip-restart`, puis utiliser la procédure d'activation sécurisée décrite dans le [guide de déploiement](docs/DEPLOYMENT.md).
 
-Le proxy écoute sur `25565/tcp` pour Java et sur `${BEDROCK_PORT:-19132}/udp` pour Bedrock. MySQL (`3306`), Redis (`6379`) et les interfaces de développement optionnelles sont publiés uniquement sur `127.0.0.1`.
+Le proxy écoute sur `25565/tcp` pour Java et sur `${BEDROCK_PORT:-19132}` en TCP et UDP pour Bedrock. MySQL (`3306`), Redis (`6379`) et les interfaces de développement optionnelles sont publiés uniquement sur `127.0.0.1`.
 
 ## Développement
 
@@ -85,7 +85,7 @@ La CI GitHub Actions reproduit ces contrôles sous Linux, valide Docker Compose,
 
 - Ne versionnez jamais `.env` ni un secret réel. Le fichier est ignoré par Git.
 - Ne publiez pas directement les ports des serveurs Paper dynamiques : seul Velocity doit être accessible aux joueurs.
-- Ouvrez le port `BEDROCK_PORT` en **UDP**, jamais uniquement en TCP, et conservez le volume `floodgate-data` qui contient la clé privée d'identité Bedrock.
+- Ouvrez et redirigez `BEDROCK_PORT` en **TCP** pour la signalisation NetherNet et en **UDP** pour le jeu. Conservez le volume `floodgate-data` qui contient la clé privée d'identité Bedrock.
 - Le secret de forwarding doit être identique côté Velocity et Paper.
 - L'accès au daemon Docker est limité au conteneur `docker-proxy`; seules les API nécessaires aux conteneurs, images, réseaux et volumes éphémères sont exposées. Cet accès reste néanmoins sensible et doit être réservé à une machine de confiance.
 - Sauvegardez les volumes `mysql-data` et `redis-data` avant toute opération d'infrastructure importante.

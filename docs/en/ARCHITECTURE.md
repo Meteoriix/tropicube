@@ -37,7 +37,7 @@ Each placeholder name represents one business meaning and is reused by translati
 ```text
 Internet
   -> Java 25565/tcp -> Velocity
-  -> Bedrock 19132/udp -> Geyser -> Floodgate -> Velocity
+  -> Bedrock 19132 TCP and UDP -> Geyser -> Floodgate -> Velocity
       -> Lobby Paper containers
       -> SheepWars Paper containers
       -> Redis

@@ -4,6 +4,10 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ## Non publié
 
+### 2026-12-02
+
+- Publie le port TCP de signalisation NetherNet en plus du port UDP de jeu pour l’accès Bedrock via Geyser.
+
 ### 2026-12-01
 
 - Ajoute des fiches de jeu accessibles au clic principal, des favoris persistants et un raccourci de retour en partie SheepWars.

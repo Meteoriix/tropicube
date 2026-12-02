@@ -4,6 +4,10 @@ This document records functional, technical, and operational changes. Entries ar
 
 ## Unreleased
 
+### 2026-12-02
+
+- Publish the NetherNet TCP signaling port alongside the UDP gameplay port for Bedrock access through Geyser.
+
 ### 2026-12-01
 
 - Add game sheets with primary-click controls, persistent favorites, and a SheepWars rejoin shortcut.

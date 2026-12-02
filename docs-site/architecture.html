@@ -35,7 +35,7 @@
       <article class="documentation"><h2 id="vue-d-ensemble">Vue d'ensemble<a class="heading-anchor" href="#vue-d-ensemble" aria-label="Lien vers cette section">#</a></h2>
 <div class="code-block"><span class="code-language">mermaid</span><pre class="diagram-source"><code>flowchart LR
     J[Joueurs Java] --&gt;|TCP 25565| V[Velocity]
-    B[Joueurs Bedrock] --&gt;|UDP 19132| G[Geyser]
+    B[Joueurs Bedrock] --&gt;|TCP et UDP 19132| G[Geyser]
     G --&gt; F[Floodgate]
     F --&gt; V
     V --&gt; L[Paper Lobby]

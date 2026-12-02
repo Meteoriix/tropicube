@@ -8,7 +8,7 @@ Migration V008 permanently removes `tropicube_permissions` and the former grade 
 
 The optional `language-editor` Compose profile starts LibreTranslate on localhost and keeps its models in `libretranslate-models`. It is not required by the Minecraft network and must not be exposed publicly.
 
-The repository supports Windows through `deploy.ps1` and Linux through `deploy.sh`. Both paths build the same Maven reactor, redistribute plugin artifacts, validate Docker inputs, and rebuild the selected images. Java 25, Maven 3.10.2, Docker Compose, Git LFS, and Node.js are required. The host must expose `25565/tcp` for Java and `BEDROCK_PORT` (`19132` by default) over UDP for Bedrock.
+The repository supports Windows through `deploy.ps1` and Linux through `deploy.sh`. Both paths build the same Maven reactor, redistribute plugin artifacts, validate Docker inputs, and rebuild the selected images. Java 25, Maven 3.10.2, Docker Compose, Git LFS, and Node.js are required. The host must expose `25565/tcp` for Java and `BEDROCK_PORT` (`19132` by default) over TCP for NetherNet signaling and UDP for Bedrock gameplay.
 
 ## Initial setup
 
@@ -116,9 +116,9 @@ The runtime file `plugins/TropicubeFallenKingdoms/active-session.lock` is create
 ## Operational checks
 
 - confirm Velocity can reach Redis, MySQL, and the Docker socket proxy;
-- confirm Java connects through `25565/tcp` and Bedrock through `BEDROCK_PORT/udp`;
+- confirm Java connects through `25565/tcp`, NetherNet signaling responds at `http://host:BEDROCK_PORT/v1/join`, and a Bedrock account can reach the lobby;
 - confirm the required Geyser pack loads, menus omit decorative panes, all fourteen HeadDatabase icons render, including Social's localized letters, and dynamic player entries use their status icons without a Steve fallback;
-- run `geyser connectiontest <public-host> <BEDROCK_PORT>` from the Velocity console after firewall/NAT changes;
+- run `geyser connectiontest <public-host> <BEDROCK_PORT>` from the Velocity console after allowing and forwarding the port over both TCP and UDP;
 - confirm Paper receives forwarded identities and cannot be reached publicly;
 - confirm lobby selectors reflect `GAME_WAITING`, `GAME_STARTING`, `GAME_PLAYING`, and `GAME_ENDING` correctly;
 - confirm a playing SheepWars instance admits late arrivals as spectators;

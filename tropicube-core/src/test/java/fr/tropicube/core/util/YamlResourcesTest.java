@@ -508,9 +508,12 @@ class YamlResourcesTest {
                             + "/versions/[0-9.]+/builds/[0-9]+/downloads/velocity").matcher(dockerfile).find(), project);
         }
 
-        String compose = Files.readString(Path.of("../docker-compose.yml"));
-        assertTrue(compose.contains("${BEDROCK_PORT:-19132}:${BEDROCK_PORT:-19132}/udp"));
-        assertTrue(compose.contains("floodgate-data:/server/plugins/floodgate"));
+        var compose = new YamlConfiguration();
+        compose.load(Path.of("../docker-compose.yml").toFile());
+        var ports = compose.getStringList("services.velocity.ports");
+        assertTrue(ports.contains("${BEDROCK_PORT:-19132}:${BEDROCK_PORT:-19132}/tcp"));
+        assertTrue(ports.contains("${BEDROCK_PORT:-19132}:${BEDROCK_PORT:-19132}/udp"));
+        assertTrue(compose.getStringList("services.velocity.volumes").contains("floodgate-data:/server/plugins/floodgate"));
 
         String entrypoint = Files.readString(Path.of("../dockerfiles/velocity-entrypoint.sh"));
         assertTrue(entrypoint.contains("s/\\${CFG_BEDROCK_PORT}/$CFG_BEDROCK_PORT/g"));

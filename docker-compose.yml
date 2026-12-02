@@ -86,6 +86,7 @@ services:
       - tropicube-control
     ports:
       - "25565:25577"
+      - "${BEDROCK_PORT:-19132}:${BEDROCK_PORT:-19132}/tcp"
       - "${BEDROCK_PORT:-19132}:${BEDROCK_PORT:-19132}/udp"
     tmpfs:
       - /server:size=512m,mode=0755

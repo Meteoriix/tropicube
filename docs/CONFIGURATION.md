@@ -43,7 +43,7 @@ Créer `.env` depuis `.env.example` et remplacer chaque valeur :
 | `FORWARDING_SECRET` | Authentification Velocity → Paper |
 | `RCON_PASSWORD` | RCON des instances dynamiques |
 | `TOTP_MASTER_KEY` | Clé AES-256 encodée en Base64 pour chiffrer les secrets TOTP du personnel |
-| `BEDROCK_PORT` | Port UDP public de Geyser, entier de `1` à `65535` (`19132` par défaut) |
+| `BEDROCK_PORT` | Port public Geyser, TCP pour la signalisation NetherNet et UDP pour le jeu, entier de `1` à `65535` (`19132` par défaut) |
 | `DOCKER_SOCKET_PATH` | Socket Docker de l'hôte, y compris rootless |
 
 Génération recommandée d'un secret sous PowerShell :
@@ -171,7 +171,7 @@ Le fichier `forwarding.secret` contient le marqueur `${CFG_FORWARDING_SECRET}`, 
 
 Les deux plugins sont installés uniquement sur Velocity. `Dockerfile.velocity` télécharge les artefacts officiels Geyser-Velocity `2.12.1-b1317` et Floodgate-Velocity `2.2.5-b141`, avec URL de build et SHA-256 épinglés. Aucun JAR tiers n'est versionné. Avant une mise à jour, vérifier la prise en charge de Java `26.3` et des versions Bedrock courantes, puis modifier ensemble URL, empreinte, commentaires de configuration, tests et documentation.
 
-`dockerfiles/configs/Geyser-Velocity/config.yml`, au schéma Geyser `config-version: 7`, écoute sur `0.0.0.0:${CFG_BEDROCK_PORT}`, annonce le même port et impose `auth-type: floodgate`. La connexion directe est conservée pour éviter un second trajet TCP. Les suggestions de commandes sont désactivées côté Geyser et l'échafaudage propre à Bedrock est bloqué pour préserver l'équité SheepWars.
+`dockerfiles/configs/Geyser-Velocity/config.yml`, au schéma Geyser `config-version: 7`, est migré au démarrage par la version épinglée. Geyser écoute sur `0.0.0.0:${CFG_BEDROCK_PORT}` en TCP pour la signalisation NetherNet intégrée et en UDP pour le transport WebRTC. L’authentification passe par Floodgate. La connexion directe est conservée pour éviter un second trajet TCP. Les suggestions de commandes sont désactivées côté Geyser et l'échafaudage propre à Bedrock est bloqué pour préserver l'équité SheepWars.
 
 Le contenu personnalisé et le pack intégré Geyser sont activés et obligatoires. Le pack améliore le rendu des inventaires Bedrock ; `custom_mappings/tropicube-heads.json` préenregistre les quatorze textures HeadDatabase statiques utilisées par les menus, dont les lettres A, C, F, G et P de Social, afin d'éviter leur remplacement par une tête de Steve. Toute nouvelle icône HeadDatabase doit ajouter son hash de texture à ce fichier, puis requiert une reconstruction et un redémarrage de Velocity pour régénérer le pack Bedrock. Les skins de joueurs résolus après connexion ne peuvent pas rejoindre ce pack déjà construit : les interfaces emploient donc des icônes vanilla explicites pour ces entrées dynamiques sur Bedrock et conservent les têtes sur Java.
 
