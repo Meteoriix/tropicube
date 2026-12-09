@@ -33,6 +33,29 @@ function Fail([string]$msg) {
     exit 1
 }
 
+function Resolve-DeployJavaHome {
+    $candidates = @($env:JAVA_HOME)
+    foreach ($compiler in Get-Command javac.exe -CommandType Application -All -ErrorAction SilentlyContinue) {
+        $candidates += Split-Path -Parent (Split-Path -Parent $compiler.Source)
+    }
+
+    foreach ($candidate in $candidates) {
+        if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+        $javaHome = $candidate.Trim().Trim('"')
+        if (-not (Test-Path -LiteralPath $javaHome -PathType Container -ErrorAction SilentlyContinue)) { continue }
+        if (-not (Test-Path -LiteralPath (Join-Path $javaHome "bin\java.exe") -PathType Leaf) -or
+                -not (Test-Path -LiteralPath (Join-Path $javaHome "bin\javac.exe") -PathType Leaf)) {
+            continue
+        }
+        $release = Join-Path $javaHome "release"
+        if ((Test-Path -LiteralPath $release -PathType Leaf) -and
+                (Select-String -LiteralPath $release -Pattern '^JAVA_VERSION="25(?:[.+-]|")' -Quiet)) {
+            return (Convert-Path -LiteralPath $javaHome)
+        }
+    }
+    Fail 'JDK 25 not found. Set JAVA_HOME to the JDK root or add its bin directory to PATH.'
+}
+
 function Assert-TotpMasterKey {
     if (-not (Test-Path -LiteralPath ".env" -PathType Leaf)) {
         Fail "Missing .env file. Copy .env.example to .env and replace every demonstration value."
@@ -261,8 +284,14 @@ if (-not $OnlyImages) {
     Step "Building plugins (Maven)..."
     $mvnArgs = @("clean", "package", "--batch-mode", "--no-transfer-progress", "-T", "1C")
     if ($SkipTests) { $mvnArgs += "-DskipTests" }
-    & .\mvnw.cmd @mvnArgs
-    if ($LASTEXITCODE -ne 0) { Fail "Maven build failed." }
+    $previousJavaHome = $env:JAVA_HOME
+    try {
+        $env:JAVA_HOME = Resolve-DeployJavaHome
+        & .\mvnw.cmd @mvnArgs
+        if ($LASTEXITCODE -ne 0) { Fail "Maven build failed." }
+    } finally {
+        $env:JAVA_HOME = $previousJavaHome
+    }
 }
 
 # ── 2. Distribute JARs ────────────────────────────────────────────────────────

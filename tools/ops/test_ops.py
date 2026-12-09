@@ -1,6 +1,10 @@
 """Failure-path tests for local operations; no Docker daemon or repository credentials used."""
+import base64
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import sys
 import unittest
@@ -11,6 +15,34 @@ import windows_task
 
 
 class OperationsTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows deployment regression")
+    def test_windows_deploy_recovers_java_home_from_path(self):
+        powershell = shutil.which("pwsh") or shutil.which("powershell")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            shutil.copyfile(ops.ROOT / "deploy.ps1", root / "deploy.ps1")
+            (root / ".env").write_text("TOTP_MASTER_KEY=" + base64.b64encode(bytes(32)).decode("ascii"))
+            (root / "docker.cmd").write_text("@exit /b 0\n")
+            (root / "mvnw.cmd").write_text("@set JAVA_HOME\n@exit /b 1\n")
+            jdk = root / "Test JDK 25"
+            bin_dir = jdk / "bin"
+            bin_dir.mkdir(parents=True)
+            for executable in ("java.exe", "javac.exe"):
+                (bin_dir / executable).touch()
+            (jdk / "release").write_text('JAVA_VERSION="25.0.1"\n')
+
+            for java_home in ("", str(bin_dir), str(root / "removed JDK")):
+                with self.subTest(java_home=java_home):
+                    environment = dict(os.environ, JAVA_HOME=java_home, BEDROCK_PORT="19132",
+                                       PATH=os.pathsep.join((str(root), str(bin_dir), os.environ["PATH"])))
+                    result = subprocess.run(
+                        [powershell, "-NoProfile", "-File", str(root / "deploy.ps1"), "-ValidateOnly"],
+                        env=environment, capture_output=True, text=True, timeout=30
+                    )
+                    self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+                    self.assertIn(f"JAVA_HOME={jdk}", result.stdout.splitlines())
+                    self.assertIn("Maven build failed.", result.stdout)
+
     @unittest.skipUnless(ops.os.name == "nt", "Windows console regression")
     def test_child_process_has_no_console_and_preserves_output(self):
         result = ops.run([sys.executable, "-c",

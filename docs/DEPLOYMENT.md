@@ -27,6 +27,8 @@ Les versions Java et Maven sont aussi contrôlées par Maven Enforcer. Les image
 - Docker Desktop avec moteur Linux/WSL2, ou un Docker Engine distant compatible ;
 - exécution autorisée pour le script local si la stratégie PowerShell la bloque.
 
+Pour la compilation Maven, `deploy.ps1` utilise le JDK 25 indiqué par `JAVA_HOME`, puis cherche un JDK 25 via `javac.exe` dans le `PATH` si nécessaire. Le chemin transmis à Maven s'applique à cette compilation.
+
 Vérification :
 
 ```powershell

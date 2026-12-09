@@ -41,6 +41,7 @@
 <p>Les versions Java et Maven sont aussi contrôlées par Maven Enforcer. Les images Minecraft utilisées sont des images Linux : même sous Windows, Docker doit fonctionner en mode conteneurs Linux.</p>
 <h3 id="windows">Windows<a class="heading-anchor" href="#windows" aria-label="Lien vers cette section">#</a></h3>
 <ul><li>Windows 10/11 ou Windows Server compatible Docker ;</li><li>PowerShell 7 (<code>pwsh</code>) recommandé ;</li><li>Docker Desktop avec moteur Linux/WSL2, ou un Docker Engine distant compatible ;</li><li>exécution autorisée pour le script local si la stratégie PowerShell la bloque.</li></ul>
+<p>Pour la compilation Maven, <code>deploy.ps1</code> utilise le JDK 25 indiqué par <code>JAVA_HOME</code>, puis cherche un JDK 25 via <code>javac.exe</code> dans le <code>PATH</code> si nécessaire. Le chemin transmis à Maven s'applique à cette compilation.</p>
 <p>Vérification :</p>
 <div class="code-block"><span class="code-language">powershell</span><pre class=""><code>java -version
 .\mvnw.cmd --version

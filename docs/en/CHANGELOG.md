@@ -4,6 +4,10 @@ This document records functional, technical, and operational changes. Entries ar
 
 ## Unreleased
 
+### 2026-12-09
+
+- Find JDK 25 on `PATH` during Windows deployment when `JAVA_HOME` is missing or invalid.
+
 ### 2026-12-02
 
 - Standardize click hints across menus in French, English, German and Spanish, and add icons to actions and status labels.

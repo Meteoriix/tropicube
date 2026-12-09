@@ -46,6 +46,8 @@ Velocity RCON is enabled only inside its container for local editor language rel
 
 ## Windows workflow
 
+For the Maven build, `deploy.ps1` uses the JDK 25 specified by `JAVA_HOME` and falls back to looking for a JDK 25 via `javac.exe` on `PATH`. The selected path is passed to Maven for that build.
+
 ```powershell
 .\deploy.ps1
 .\deploy.ps1 -OnlyImages

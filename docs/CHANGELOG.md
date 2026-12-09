@@ -4,6 +4,10 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ## Non publié
 
+### 2026-12-09
+
+- Retrouve le JDK 25 dans le `PATH` lors du déploiement Windows si `JAVA_HOME` est absent ou invalide.
+
 ### 2026-12-02
 
 - Harmonise les indications de clic dans les menus en français, anglais, allemand et espagnol, et ajoute des pictogrammes aux actions et aux états.
