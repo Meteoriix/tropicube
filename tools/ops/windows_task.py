@@ -16,6 +16,8 @@ def run_task(command, settings):
     """Load the same private settings as windows.ps1 and retain the last task log."""
     for name in ("RESTIC_REPOSITORY", "RESTIC_PASSWORD_FILE", "TROPICUBE_OPS_STATE", "TROPICUBE_BACKUP_MODE"):
         os.environ[name] = settings[name]
+    if "TROPICUBE_ALERT_WEBHOOK" in settings:
+        os.environ["TROPICUBE_ALERT_WEBHOOK"] = settings["TROPICUBE_ALERT_WEBHOOK"]
     os.environ["PATH"] = os.pathsep.join([settings[name] for name in
                                          ("toolsDirectory", "dockerDirectory", "gitDirectory")]
                                         + [os.environ.get("PATH", "")])

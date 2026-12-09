@@ -23,6 +23,10 @@ public final class SheepWarsCommand implements CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) return true;
+        if (args.length == 1 && args[0].equalsIgnoreCase("training")) {
+            plugin.getTrainingMenu().open(player);
+            return true;
+        }
         if (args.length == 0 || args[0].equalsIgnoreCase("rank")) {
             plugin.getProgressionService().rating(player.getUniqueId()).thenAccept(view ->
                     Bukkit.getScheduler().runTask(plugin, () -> {

@@ -94,7 +94,7 @@ Assertions cover expired invitations, concurrent acceptance at capacity, permiss
 
 Run `python -m unittest discover -s tools/ops -p test_ops.py -v`, `python tools/ops/integration_tests.py` and the full Maven reactor. Integration credentials apply only to the disposable test project. SQL base statements are shared between runtime startup and integration tests through DatabaseSchema. Inspect private Spark/diagnostic evidence before changing refresh rates or query strategies.
 
-For Lobby UI changes, validate Java and Bedrock clients in all four languages: Games and Social use green hotbar labels, the main game selector is fully gray and advertises the left-click Quick Play action, `/lang` refreshes the hotbar without reconnecting, and Settings replaces a stalled Redis or MySQL load with Retry after five seconds. Closing or leaving the loading screen must prevent a late result from reopening it.
+For Lobby UI changes, validate Java and Bedrock clients in all four languages: Games and Social use green hotbar labels, the main game selector is fully gray and advertises that a primary click opens the game sheet, `/lang` refreshes the hotbar without reconnecting, and Settings replaces a stalled Redis or MySQL load with Retry after five seconds. Closing or leaving the loading screen must prevent a late result from reopening it.
 
 ## Docker resources and maps
 
@@ -130,7 +130,7 @@ python -B tools/ops/playtest.py grant YourUsername
 - Run `/tropi test stop` to return to the lobby and clean up the instance. Run `/tropi test fallenkingdoms`, select a map, kit, and kingdom, then run `/fkadmin start`. Use `/fkadmin next` to advance one phase at a time, including ending the session after sudden death.
 - Repeat the same game command to join its existing session. Velocity starts cleanup after two minutes without a player. `playtest.py logs` displays logs. `playtest.py stop` stops the stack and removes its volumes, including test profiles.
 
-The interactive stack publishes its Java port on `127.0.0.1`. Use the usual qualification stack for Bedrock, queues, and multiplayer combat checks.
+Use `playtest.py start --bedrock-port` to publish Bedrock alongside Java on `127.0.0.1`. Connect with both clients and check the game sheet, `/lang`, a transfer, and return to the lobby. For administrator tests, pass the exact dot-prefixed Floodgate username to `grant` after the first connection.
 
 ### What the smoke test checks
 

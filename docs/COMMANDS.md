@@ -78,7 +78,7 @@ Les avantages VIP cumulés sont : un saut au niveau 1 ; deux sauts, parties pers
 
 ## TropicubeLobby — Paper
 
-Dans **Jeux**, ouvrir la fiche d’un jeu pour choisir un mode, consulter les parties publiques ou ajouter un favori. **Jeux → Favoris** permet de jouer ou de retirer un mode en un clic sur son bouton. **Profil → Dernières parties** affiche les résultats SheepWars personnels. Le bouton **Retour en partie disponible** utilise `/rejoin`.
+Dans **Jeux**, ouvrir la fiche d’un jeu pour choisir un mode, consulter les parties publiques ou ajouter un favori. **Jeux → Favoris** permet de jouer ou de retirer un mode en un clic sur son bouton. **Profil → Dernières parties** affiche les résultats personnels SheepWars et Fallen Kingdoms. Le bouton **Retour en partie disponible** utilise `/rejoin`.
 
 | Commande | Alias | Permission | Description |
 |---|---|---|---|
@@ -89,7 +89,7 @@ Dans **Jeux**, ouvrir la fiche d’un jeu pour choisir un mode, consulter les pa
 | `/fly` | `/flymode`, `/fm` | `tropicube.lobby.fly` | Bascule entre vol permanent et sauts aériens |
 | `/replay` | `/playnext`, `/playagain`, `/rejouer` | aucune | Rejoint la partie suivante ou attend sa création avec connexion automatique |
 | `/replayconfirm` | — | aucune | Confirme une nouvelle série de cinq replays automatiques |
-| `/rejoin` | — | aucune | Rejoint une partie SheepWars quittée volontairement si elle est encore active ; aucun argument n'est accepté |
+| `/rejoin` | — | aucune | Reprend une partie SheepWars pendant la période de grâce. Une demande échouée peut être répétée tant que la réservation est active. |
 | `/quickplay` | — | aucune | Rejoint la file SheepWars Quick Play, avec suivi de party activé |
 | `/competitive <4v4\|8v8>` | — | aucune | Rejoint l'une des deux files classées à cote partagée et remplace toute file active |
 
@@ -118,6 +118,7 @@ Après la saisie de `/`, le client reçoit toutes les commandes et tous les alia
 | `/sheepwars rank` | aucune | Affiche le rang localisé, la cote partagée, l'incertitude et les placements |
 | `/sheepwars mastery [a|b]` | aucune | Ouvre les deux branches horizontales ou sélectionne directement la branche exclusive du kit courant |
 | `/sheepwars summary <public|team|private>` | aucune | Règle le détail public des résumés |
+| `/sheepwars training` | aucune | Ouvre les choix de moutons pendant un entraînement privé actif |
 
 La configuration de partie, la sélection de carte, d'équipe, de classe et de kit passent par les inventaires graphiques. La hotbar d'attente propose aussi le centre joueur global au slot 7 ; cet objet disparaît au lancement pour ne jamais occuper un emplacement de combat. Les commandes Core restent disponibles puisque `TropicubeCore` est chargé sur l'instance.
 

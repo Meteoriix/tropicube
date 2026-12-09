@@ -7,11 +7,17 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.IllegalPluginAccessException;
 
-/** Reconnects a player to the SheepWars instance they just left voluntarily. */
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/** Requests a return to the last SheepWars instance while the player remains in the lobby. */
 public class SheepwarsRejoinCommand implements CommandExecutor {
 
     private final TropicubeLobby plugin;
+    private final Map<UUID, Player> attempts = new HashMap<>();
 
     public SheepwarsRejoinCommand(TropicubeLobby plugin) {
         this.plugin = plugin;
@@ -25,39 +31,57 @@ public class SheepwarsRejoinCommand implements CommandExecutor {
         }
 
         var playerId = player.getUniqueId();
-        String instanceId = plugin.getPlayerLobbyListener().removeRejoinTarget(playerId);
+        String instanceId = plugin.getPlayerLobbyListener().getRejoinTarget(playerId);
         if (instanceId == null) {
             player.sendMessage(LangHelper.component(player, "lobby.sw-rejoin-unavailable"));
             return true;
         }
 
+        if (attempts.get(playerId) == player) {
+            player.sendMessage(LangHelper.component(player, "lobby.sw-rejoin-pending"));
+            return true;
+        }
+        attempts.put(playerId, player);
+        var target = new java.util.concurrent.atomic.AtomicReference<fr.tropicube.docker.model.ServerInstance>();
         plugin.getLobbyServerManager().submitIo(() -> {
             var redis = plugin.getRedisManager();
-            var instance = redis.exists("sw:game-started:" + instanceId) ? redis.getInstance(instanceId) : null;
-            if (instance == null || instance.getServerName() == null) {
-                notifyUnavailable(playerId);
-                return;
+            if (instanceId.equals(redis.get("sw:left-game:" + playerId))
+                    && redis.exists("sw:game-started:" + instanceId)) target.set(redis.getInstance(instanceId));
+        }).orTimeout(5, java.util.concurrent.TimeUnit.SECONDS).whenComplete((ignored, failure) -> {
+            try {
+                Bukkit.getScheduler().runTask(plugin, () -> finish(player, instanceId, target.get(), failure));
+            } catch (IllegalPluginAccessException stopped) {
+                // Paper disabled the lobby while the request was in flight.
             }
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                Player active = Bukkit.getPlayer(playerId);
-                if (active == null) return;
-                active.sendMessage(LangHelper.component(active, "lobby.game-connecting",
-                        LangHelper.get(active, "lobby.game-type-sheepwars")));
-                plugin.getLobbyServerManager().connectToServer(active, instance.getServerName());
-            });
-        }).exceptionally(failure -> {
-            notifyUnavailable(playerId);
-            return null;
         });
         return true;
     }
 
-    private void notifyUnavailable(java.util.UUID playerId) {
-        if (!plugin.isEnabled()) return;
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            Player player = Bukkit.getPlayer(playerId);
-            if (player != null) player.sendMessage(LangHelper.component(player, "lobby.sw-rejoin-unavailable"));
-        });
+    private void finish(Player player, String instanceId, fr.tropicube.docker.model.ServerInstance instance, Throwable failure) {
+        UUID playerId = player.getUniqueId();
+        if (attempts.get(playerId) != player) return;
+        if (Bukkit.getPlayer(playerId) != player) {
+            attempts.remove(playerId, player);
+            return;
+        }
+        if (failure != null || instance == null || instance.getServerName() == null) {
+            attempts.remove(playerId, player);
+            if (failure == null && instance == null) {
+                plugin.getPlayerLobbyListener().clearRejoinTarget(playerId, instanceId);
+            }
+            player.sendMessage(LangHelper.component(player, failure == null
+                    ? "lobby.sw-rejoin-unavailable" : "lobby.sw-rejoin-retry"));
+            return;
+        }
+        player.sendMessage(LangHelper.component(player, "lobby.game-connecting",
+                LangHelper.get(player, "lobby.game-type-sheepwars")));
+        plugin.getLobbyServerManager().publishProxyCommand(playerId,
+                "REJOIN_SHEEPWARS:" + playerId + ":" + instanceId, "lobby.sw-rejoin-retry");
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (attempts.remove(playerId, player) && Bukkit.getPlayer(playerId) == player) {
+                player.sendMessage(LangHelper.component(player, "lobby.sw-rejoin-retry"));
+            }
+        }, 100L);
     }
 
     static boolean acceptsArguments(String[] args) {

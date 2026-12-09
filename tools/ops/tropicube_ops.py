@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import incident_alerts
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = ("lobby", "sheepwars", "fallenkingdoms", "velocity")
@@ -252,6 +253,10 @@ def diagnose():
     except Exception: result["alerts"].append("runtime_metrics_unavailable")
     write_json(state_dir() / "diagnostic.json", result)
     print(json.dumps(result, indent=2))
+    if endpoint := os.environ.get("TROPICUBE_ALERT_WEBHOOK", "").strip():
+        with operation_lock(state_dir() / "incident-alerts.lock"):
+            incident_alerts.update(state_dir() / "incident-alerts.json", result["alerts"], result["at"],
+                                   incident_alerts.sender(endpoint), write_json)
     return 1 if result["alerts"] else 0
 
 
@@ -491,7 +496,8 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("backup")
-    sub.add_parser("diagnose")
+    diagnostics = sub.add_parser("diagnose")
+    diagnostics.add_argument("--simulate-alerts", action="store_true")
     candidate = sub.add_parser("record-candidate")
     candidate.add_argument("tag")
     verify = sub.add_parser("verify-backup"); verify.add_argument("directory")
@@ -500,7 +506,11 @@ def main(arguments=None):
     args = parser.parse_args(arguments)
     os.umask(0o077)
     try:
-        if args.command == "diagnose": return diagnose()
+        if args.command == "diagnose":
+            if args.simulate_alerts:
+                print(json.dumps(incident_alerts.simulate(), indent=2))
+                return 0
+            return diagnose()
         if args.command == "record-candidate":
             record_candidate(args.tag)
             return 0

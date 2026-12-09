@@ -13,9 +13,40 @@ from unittest.mock import patch
 import tropicube_ops as ops
 import windows_task
 import smoke_test
+import incident_alerts
 
 
 class OperationsTest(unittest.TestCase):
+    def test_interactive_bedrock_uses_the_same_private_port_for_both_protocols(self):
+        java = smoke_test.interactive_ports()
+        self.assertEqual(1, len(java))
+        ports = smoke_test.interactive_ports(19142)
+        self.assertEqual(java[0], ports[0])
+        self.assertEqual({"tcp", "udp"}, {port["protocol"] for port in ports[1:]})
+        for port in ports[1:]:
+            self.assertEqual(("127.0.0.1", "19142", 19132),
+                             (port["host_ip"], port["published"], port["target"]))
+        with self.assertRaises(ValueError):
+            smoke_test.interactive_ports(80)
+
+    def test_incident_retries_delivery_with_stable_identity_and_recovers_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "alerts.json"
+            sent = []
+
+            def failing_sender(event):
+                sent.append(event)
+                raise RuntimeError("offline")
+
+            incident_alerts.update(path, ["backup>26h"], 0, sent.append, ops.write_json)
+            self.assertEqual([], sent)
+            with self.assertRaises(RuntimeError):
+                incident_alerts.update(path, ["backup>26h"], 60, failing_sender, ops.write_json)
+            incident_alerts.update(path, [], 120, sent.append, ops.write_json)
+            incident_alerts.update(path, [], 180, sent.append, ops.write_json)
+            self.assertEqual(sent[0], sent[1])
+            self.assertEqual(["opened", "opened", "recovered"], [event["status"] for event in sent])
+            self.assertEqual(sent[0]["incident_id"], sent[2]["incident_id"])
     def test_smoke_result_depends_on_project_cleanup(self):
         images = {"velocity": "sha256:test"}
         tag = "20261209-000000"

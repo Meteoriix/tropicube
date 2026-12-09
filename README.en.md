@@ -6,7 +6,7 @@
 
 Tropicube is a modular Minecraft 26.3 network available to Java Edition and Bedrock Edition players through Geyser/Floodgate. It is built around Velocity, dynamically created Paper servers, Redis, MySQL, and Docker Compose. The reference development environment is Java 25 with Maven 3.10.2.
 
-The Lobby game selector includes a Beta category for experimental queues, currently Fallen Kingdoms 1v1 and 2v2.
+A primary click opens a game sheet with buttons for Quick Play, Ranked, public games and leaving the queue. The Lobby game selector includes a Beta category for experimental queues, currently Fallen Kingdoms 1v1 and 2v2.
 
 ## Modules
 

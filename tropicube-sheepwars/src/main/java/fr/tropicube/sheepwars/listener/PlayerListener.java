@@ -385,14 +385,15 @@ public class PlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-
-        if (plugin.getSheepManager().isCreatingSheepExplosion()
+        if ((event.getEntity() instanceof Player || event.getEntity() == plugin.getGameManager().trainingTarget())
+                && plugin.getSheepManager().isCreatingSheepExplosion()
                 && (event.getCause() == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
                 || event.getCause() == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION)) {
             event.setCancelled(true);
             return;
         }
+
+        if (!(event.getEntity() instanceof Player player)) return;
 
         if (plugin.getGameManager().getState() != GameState.PLAYING) {
             event.setCancelled(true);

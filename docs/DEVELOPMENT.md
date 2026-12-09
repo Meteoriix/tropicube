@@ -151,7 +151,7 @@ L'objectif de charge initial est 50 joueurs sur un hôte Linux. Conserver les ra
 
 Tests automatiques : navigation des types de partie (gauche, droit, Maj, molette et gestes ignorés), seuils d'XP restante, accès au catalogue, prochains déblocages triés, catalogue YAML invalide, unicité et immutabilité. Les suites de langues auditent les références de tous les plugins et la parité FR/EN/DE/ES, y compris les copies Docker.
 
-Scénarios serveur Java/Bedrock à valider : hotbar Jeux/Social verte et localisée ; Profil avec tête Java/icône Bedrock ; sélecteur de jeux entièrement gris et indication Quick Play au clic gauche ; Paramètres affiché normalement, en erreur après expiration Redis/MySQL et récupérable par Réessayer ; fermeture pendant chargement sans réouverture tardive ; retour après action ; Guide sans ouverture automatique ; raccourcis Java préservés ; `/lang` sans reconnexion ; Profil dans l'attente SheepWars sans entrées Lobby. Le serveur client réel reste nécessaire pour valider visuellement ces parcours.
+Scénarios serveur Java/Bedrock à valider : hotbar Jeux/Social verte et localisée ; Profil avec tête Java/icône Bedrock ; sélecteur de jeux entièrement gris et indication d’ouverture de la fiche du jeu au clic principal ; Paramètres affiché normalement, en erreur après expiration Redis/MySQL et récupérable par Réessayer ; fermeture pendant chargement sans réouverture tardive ; retour après action ; Guide sans ouverture automatique ; raccourcis Java préservés ; `/lang` sans reconnexion ; Profil dans l'attente SheepWars sans entrées Lobby. Le serveur client réel reste nécessaire pour valider visuellement ces parcours.
 
 ### Validation du vestiaire
 
@@ -262,3 +262,7 @@ La pile interactive publie le port Java sur `127.0.0.1`. Les vérifications Bedr
 ### Ce que vérifie le smoke test
 
 Après la construction d’un lot, `python -B tools/ops/smoke_test.py <tag-UTC>` démarre une pile Docker temporaire. Le script attend que Velocity réponde et que le lobby et les deux mini-jeux signalent leur disponibilité. Il vérifie le rechargement des langues, simule un retour de partie en attente puis prêt, et contrôle le nettoyage des conteneurs et volumes. Le manifeste ne passe à l’état réussi qu’après la suppression du projet temporaire. Les journaux du test restent sous `.runtime/smoke`. La jouabilité, les menus et le parcours solo se vérifient avec de vrais clients.
+
+## Vérification Java et Bedrock sur la pile interactive
+
+Lancer `python -B tools/ops/playtest.py start --bedrock-port`, puis se connecter aux adresses affichées avec les deux clients. Pour tester les commandes administrateur, transmettre à `grant` le pseudo exact vu en jeu, préfixe Floodgate compris. Vérifier la fiche Jeu au clic principal, le changement de langue dans un écran ouvert, un transfert, puis le retour au lobby. Rejouer un refus temporaire de `/rejoin` pendant la grâce et vérifier que le second essai reste possible.

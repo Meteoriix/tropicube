@@ -7,6 +7,8 @@ general:
   player-only: "<tc><red>Este comando es solo para jugadores."
 
 proxy:
+  training-disabled: "<tc><yellow>El entrenamiento de SheepWars está desactivado."
+  training-unavailable: "<tc><yellow>El campo no está disponible. Inténtalo cuando termine la sesión actual."
   solo-disabled: "<yellow>Las pruebas en solitario deben activarse en Velocity e iniciarse dentro del juego.</yellow>"
   solo-usage: "<gray>Uso · /tropi test sheepwars, fallenkingdoms o stop</gray>"
   solo-working: "<yellow>Procesando tu solicitud de prueba…</yellow>"

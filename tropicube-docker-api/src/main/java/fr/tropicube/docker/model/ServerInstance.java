@@ -161,6 +161,7 @@ public class ServerInstance {
 
     /** Functional matchmaking mode; absent in legacy Redis payloads. */
     private InstanceMode mode;
+    private boolean training;
 
     /**
      * Main constructor to create a new instance from a template.
@@ -399,6 +400,15 @@ public class ServerInstance {
 
     public void setMode(InstanceMode mode) {
         this.mode = Objects.requireNonNull(mode, "mode");
+    }
+
+    /** Distinguishes owner-only player training from an administrative test on the same template. */
+    public boolean isTraining() {
+        return training && getMode() == InstanceMode.TEST;
+    }
+
+    public void setTraining(boolean training) {
+        this.training = training;
     }
 
     private void validateDeserializedState() {

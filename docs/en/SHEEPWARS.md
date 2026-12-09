@@ -162,3 +162,9 @@ The explicit game states are `WAITING`, `STARTING`, `PLAYING`, `ENDING`, and `EN
 After the result delay, SheepWars writes replay markers and sends `PROXY:FINISH_GAME:<instanceId>`. Velocity transfers players, retries lobby selection when required, unregisters the backend, removes the container and its labelled ephemeral data volume, and clears Redis state.
 
 See [Deployment](DEPLOYMENT.md) and [Configuration](CONFIGURATION.md) for maps, images, templates, and operational setup.
+
+## Solo training
+
+Open **Games → SheepWars → Solo training**. Choose a kit and start using the host controls. Use the book or `/sheepwars training` to take one of five sheep. Radial explosions can hit the practice target, which respawns if destroyed or moved away. Boarding lets players practice crossing the gap. Player-only effects still require a multiplayer test.
+
+Training grants no rating, XP or mission progress. It shares a single private-session slot with administrator tests. The instance expires after two minutes empty or five minutes after startup. Use `/hub` to leave early.

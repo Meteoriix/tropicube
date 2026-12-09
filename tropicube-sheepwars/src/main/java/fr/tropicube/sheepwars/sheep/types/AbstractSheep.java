@@ -71,6 +71,16 @@ public abstract class AbstractSheep {
             damageEnemy(thrower, target, damage);
             if (damageLedger != null) damageLedger.merge(target.getUniqueId(), damage, Double::sum);
         }
+        var trainingTarget = plugin.getGameManager().trainingTarget();
+        if (trainingTarget == null || !trainingTarget.getWorld().equals(center.getWorld())) return;
+        double alreadyApplied = damageLedger == null ? 0
+                : damageLedger.getOrDefault(trainingTarget.getUniqueId(), 0.0);
+        double damage = RadialDamage.calculate(trainingTarget.getLocation().distance(center), radius,
+                maximumDamage, multiplier, alreadyApplied, damageCap);
+        if (damage > 0) {
+            trainingTarget.damage(damage, thrower);
+            if (damageLedger != null) damageLedger.merge(trainingTarget.getUniqueId(), damage, Double::sum);
+        }
     }
 
     /** Creates block and visual explosion effects while native player damage is temporarily suppressed. */

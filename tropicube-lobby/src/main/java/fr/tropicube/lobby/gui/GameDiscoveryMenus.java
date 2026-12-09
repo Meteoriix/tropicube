@@ -73,6 +73,20 @@ public final class GameDiscoveryMenus implements Listener, AutoCloseable {
         refreshQueue(player);
         button(player, screen, 39, Material.COMPASS, "lobby.game-public",
                 () -> plugin.getGuiManager().openServerSelector(player, type, 0));
+        if ("SHEEPWARS".equalsIgnoreCase(type)) {
+            if (plugin.getPlayerLobbyListener().hasRejoinTarget(player.getUniqueId())) {
+                button(player, screen, 40, Material.ENDER_PEARL, "lobby.game-rejoin", () -> {
+                    player.closeInventory();
+                    player.performCommand("rejoin");
+                });
+            }
+            button(player, screen, 42, Material.TARGET, "lobby.game-training", () -> {
+                player.closeInventory();
+                player.sendMessage(LangHelper.component(player, "lobby.game-training-request"));
+                plugin.getLobbyServerManager().publishProxyCommand(player.getUniqueId(),
+                        "SHEEPWARS_TRAINING:" + player.getUniqueId(), "lobby.game-start-failed");
+            });
+        }
         if (!plugin.getLobbyServerManager().getRankedTemplatesForType(type).isEmpty()) {
             button(player, screen, 41, Material.CLOCK, "lobby.game-ranked-queues",
                     () -> plugin.getGuiManager().openRankedSelector(player, type));
@@ -122,7 +136,18 @@ public final class GameDiscoveryMenus implements Listener, AutoCloseable {
         int slot = 37;
         if (status == null) {
             screen.inventory.setItem(slot, null);
+            screen.inventory.setItem(49, null);
+            screen.actions.remove(49);
             return;
+        }
+        if (status.phase() != fr.tropicube.docker.model.MatchmakingStatus.Phase.TRANSFERRING) {
+            if (!screen.actions.containsKey(49)) {
+                button(player, screen, 49, Material.RED_DYE, "lobby.game-queue-leave",
+                        () -> servers.cancelMatchmaking(player));
+            }
+        } else {
+            screen.inventory.setItem(49, null);
+            screen.actions.remove(49);
         }
         var definition = servers.getTemplate(status.templateId()).orElse(null);
         Component lore = definition == null ? Component.empty()

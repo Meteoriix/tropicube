@@ -81,13 +81,7 @@ public class PlayerLobbyListener implements Listener {
         boolean isTransfer = plugin.getRedisManager().exists("transfer:" + uuid);
         boolean initialLobbyArrival = consumeInitialLobbyWelcome(uuid);
 
-        // Search for a SheepWars game that has been left voluntarily but is still active.
-        String rejoinInstanceId = plugin.getRedisManager().get("sw:left-game:" + uuid);
-        boolean hasRejoinFlag = rejoinInstanceId != null;
-        if (rejoinInstanceId != null) {
-            plugin.getRedisManager().delete("sw:left-game:" + uuid);
-            rejoinTargets.put(uuid, rejoinInstanceId);
-        }
+        loadRejoinTarget(player);
 
         // Collect the revenge proposal published by the previous mini-game.
         String postGameValue = plugin.getRedisManager().get("post-game:" + uuid);
@@ -113,11 +107,6 @@ public class PlayerLobbyListener implements Listener {
                 plugin.getVisibilityManager().refreshAll();
                 playAdaptiveWelcome(player, initialLobbyArrival);
 
-                // Offer to rejoin the still active part.
-                if (hasRejoinFlag) {
-                    player.sendMessage(LangHelper.component(player, "lobby.sw-rejoin-message"));
-                }
-
                 if (postGameTargets.containsKey(uuid)) handlePostGameReplay(player);
             }
         }.runTaskLater(plugin, 5L);
@@ -139,6 +128,24 @@ public class PlayerLobbyListener implements Listener {
         }
 
         e.joinMessage(null);
+    }
+
+    private void loadRejoinTarget(Player player) {
+        UUID playerId = player.getUniqueId();
+        var target = new java.util.concurrent.atomic.AtomicReference<String>();
+        plugin.getLobbyServerManager().submitIo(() -> target.set(plugin.getRedisManager().get("sw:left-game:" + playerId)))
+                .thenRun(() -> {
+                    if (target.get() == null) return;
+                    try {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (Bukkit.getPlayer(playerId) != player) return;
+                            rejoinTargets.put(playerId, target.get());
+                            player.sendMessage(LangHelper.component(player, "lobby.sw-rejoin-message"));
+                        });
+                    } catch (org.bukkit.plugin.IllegalPluginAccessException stopped) {
+                        // Paper disabled the lobby before the lookup finished.
+                    }
+                });
     }
 
     /**
@@ -290,8 +297,12 @@ public class PlayerLobbyListener implements Listener {
     }
 
     /** Consumes the SheepWars instance offered for voluntary reconnection. */
-    public String removeRejoinTarget(UUID uuid) {
-        return rejoinTargets.remove(uuid);
+    public String getRejoinTarget(UUID uuid) {
+        return rejoinTargets.get(uuid);
+    }
+
+    public void clearRejoinTarget(UUID uuid, String target) {
+        rejoinTargets.remove(uuid, target);
     }
 
     /** Reports whether the lobby has a return action for this session. */

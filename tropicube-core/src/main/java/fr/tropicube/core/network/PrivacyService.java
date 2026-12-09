@@ -65,6 +65,10 @@ public final class PrivacyService {
                 export.put("ratings", rows(connection, "SELECT * FROM tropicube_sheepwars_ratings WHERE player_uuid = ?", playerId));
                 export.put("mastery", rows(connection, "SELECT * FROM tropicube_sheepwars_kit_mastery WHERE player_uuid = ?", playerId));
                 export.put("matches", rows(connection, "SELECT * FROM tropicube_sheepwars_match_players WHERE player_uuid = ?", playerId));
+                export.put("networkMatches", rows(connection, """
+                        SELECT p.*, m.game_id, m.mode, m.ended_at FROM tropicube_game_result_players p
+                        JOIN tropicube_game_results m ON m.match_id = p.match_id WHERE p.player_uuid = ?
+                        """, playerId));
                 export.put("seasonArchives", rows(connection, "SELECT * FROM tropicube_sheepwars_season_ratings WHERE player_uuid = ?", playerId));
                 export.put("titles", rows(connection, "SELECT * FROM tropicube_profile_titles WHERE player_uuid = ?", playerId));
                 export.put("badges", rows(connection, "SELECT * FROM tropicube_profile_badges WHERE player_uuid = ?", playerId));
@@ -162,6 +166,8 @@ public final class PrivacyService {
                 transferOwnedClans(connection, playerId);
                 execute(connection, "DELETE FROM tropicube_private_messages WHERE sender_uuid=? OR recipient_uuid=?", playerId, playerId);
                 execute(connection, "DELETE FROM tropicube_sheepwars_match_players WHERE player_uuid=?", playerId);
+                execute(connection, "DELETE FROM tropicube_game_result_players WHERE player_uuid=?", playerId);
+                execute(connection, "DELETE FROM tropicube_game_statistics WHERE player_uuid=?", playerId);
                 execute(connection, "DELETE FROM tropicube_sanctions WHERE player_uuid=?", playerId);
                 execute(connection, "DELETE FROM tropicube_sheepwars WHERE uuid=?", playerId);
                 execute(connection, "UPDATE tropicube_transactions SET from_uuid=? WHERE from_uuid=?", anonymous, playerId);

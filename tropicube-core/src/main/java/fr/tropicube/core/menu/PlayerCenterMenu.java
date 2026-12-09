@@ -2,7 +2,8 @@ package fr.tropicube.core.menu;
 
 import fr.tropicube.core.TropicubeCore;
 import fr.tropicube.core.network.NotificationService;
-import fr.tropicube.core.network.ProfileService.SheepWarsMatch;
+import fr.tropicube.core.network.ProfileService.MatchEntry;
+import fr.tropicube.core.network.ProfileService.MatchGame;
 import fr.tropicube.core.progression.MissionService;
 import fr.tropicube.core.util.ComponentLines;
 import net.kyori.adventure.text.Component;
@@ -127,7 +128,7 @@ public final class PlayerCenterMenu implements Listener {
             case HOME -> openHome(player);
             case PROFILE -> openProfile(player);
             case MISSIONS -> openMissions(player);
-            case MATCHES -> openMatchHistory(player, state.page());
+            case MATCHES -> openMatchHistory(player, state.page(), MatchGame.valueOf(state.filter()));
             case NOTIFICATIONS -> openNotifications(player, state.page(), state.filter());
             case CONFIRM_DELETE_READ -> openDeleteReadConfirmation(player, state.page(), state.filter());
         }
@@ -250,10 +251,10 @@ public final class PlayerCenterMenu implements Listener {
                 }));
     }
 
-    private void openMatchHistory(Player player, int page) {
-        Inventory origin = loading(player, View.MATCHES, page, "ALL");
+    private void openMatchHistory(Player player, int page, MatchGame game) {
+        Inventory origin = loading(player, View.MATCHES, page, game.name());
         UUID playerId = player.getUniqueId();
-        plugin.getProfileService().recentSheepWarsMatches(playerId, page, PAGE_SIZE)
+        plugin.getProfileService().recentMatches(playerId, game, page, PAGE_SIZE)
                 .orTimeout(5, TimeUnit.SECONDS)
                 .whenComplete((result, error) -> onServer(() -> {
                     if (!player.isOnline() || player.getOpenInventory().getTopInventory() != origin) return;
@@ -267,8 +268,12 @@ public final class PlayerCenterMenu implements Listener {
                     DateTimeFormatter time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
                             .withLocale(Locale.forLanguageTag(plugin.getLanguageManager().getPlayerLanguage(playerId)))
                             .withZone(ZoneOffset.UTC);
+                    inventory.setItem(3, navigationItem(player, Material.WHITE_WOOL, "center.match-sheepwars",
+                            game == MatchGame.SHEEPWARS ? "center.match-selected" : "center.match-filter", "MATCH_SHEEPWARS"));
+                    inventory.setItem(5, navigationItem(player, Material.RED_BANNER, "center.match-fallenkingdoms",
+                            game == MatchGame.FALLEN_KINGDOMS ? "center.match-selected" : "center.match-filter", "MATCH_FALLEN_KINGDOMS"));
                     for (int index = 0; index < result.matches().size(); index++) {
-                        inventory.setItem(9 + index, matchEntry(player, result.matches().get(index), time));
+                        inventory.setItem(9 + index, matchEntry(player, game, result.matches().get(index), time));
                     }
                     if (result.matches().isEmpty()) inventory.setItem(22, item(player, Material.PAPER,
                             "center.match-empty", "NONE"));
@@ -281,17 +286,18 @@ public final class PlayerCenterMenu implements Listener {
                     inventory.setItem(53, navigationItem(player, Material.BARRIER,
                             "lobby.close-button", "lobby.close-button-lore", "CLOSE"));
                     player.openInventory(inventory);
-                    states.put(playerId, new State(View.MATCHES, page, "ALL"));
+                    states.put(playerId, new State(View.MATCHES, page, game.name()));
                 }));
     }
 
-    private ItemStack matchEntry(Player player, SheepWarsMatch match, DateTimeFormatter time) {
+    private ItemStack matchEntry(Player player, MatchGame game, MatchEntry match, DateTimeFormatter time) {
         String mode = switch (match.mode()) {
             case "QUICK_PLAY" -> "sw.summary-mode-quick-play";
             case "RANKED_4V4" -> "sw.summary-mode-ranked-4v4";
             case "RANKED_8V8" -> "sw.summary-mode-ranked-8v8";
             case "CUSTOM" -> "sw.summary-mode-custom";
-            default -> "center.match-unknown-mode";
+            case "BETA" -> "center.match-mode-beta";
+            case null, default -> "center.match-unknown-mode";
         };
         Material material = switch (match.outcome()) {
             case WIN -> Material.LIME_DYE;
@@ -305,7 +311,12 @@ public final class PlayerCenterMenu implements Listener {
         };
         Component outcome = message(player, outcomeKey);
         Component date = message(player, "center.match-date", time.format(Instant.ofEpochMilli(match.endedAt())));
-        Component name = message(player, "center.match-entry", messageText(player, mode));
+        String title = game == MatchGame.FALLEN_KINGDOMS ? "center.match-fk-entry" : "center.match-entry";
+        Component name = message(player, title, messageText(player, mode));
+        if (game == MatchGame.FALLEN_KINGDOMS) {
+            return display(material, name, outcome, date,
+                    message(player, "center.match-objectives", match.eliminations(), match.deaths(), match.objectives()));
+        }
         Long change = match.ratingChange();
         if (change == null) return display(material, name, outcome, date);
         return display(material, name, outcome, date,
@@ -403,14 +414,19 @@ public final class PlayerCenterMenu implements Listener {
             case "RETRY" -> refreshLanguage(player);
             case "PROFILE" -> openProfile(player);
             case "MISSIONS" -> openMissions(player);
-            case "MATCHES", "MATCH_PREVIOUS", "MATCH_NEXT" -> {
+            case "MATCHES", "MATCH_PREVIOUS", "MATCH_NEXT", "MATCH_SHEEPWARS", "MATCH_FALLEN_KINGDOMS" -> {
                 if (event.getClick() != ClickType.LEFT) return;
                 int page = switch (action) {
                     case "MATCH_PREVIOUS" -> Math.max(0, state.page() - 1);
                     case "MATCH_NEXT" -> state.page() + 1;
                     default -> 0;
                 };
-                refreshAfter(player, state, () -> openMatchHistory(player, page));
+                MatchGame game = switch (action) {
+                    case "MATCHES", "MATCH_SHEEPWARS" -> MatchGame.SHEEPWARS;
+                    case "MATCH_FALLEN_KINGDOMS" -> MatchGame.FALLEN_KINGDOMS;
+                    default -> MatchGame.valueOf(state.filter());
+                };
+                refreshAfter(player, state, () -> openMatchHistory(player, page, game));
             }
             case "NOTIFICATIONS" -> openNotifications(player, 0, "ALL");
             case "SETTINGS" -> {

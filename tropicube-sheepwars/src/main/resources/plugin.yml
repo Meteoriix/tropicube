@@ -13,5 +13,5 @@ softdepend: []
 commands:
   sheepwars:
     description: "Affiche la cote et règle la progression SheepWars"
-    usage: "/sheepwars [rank|mastery [a|b]|summary <public|team|private>]"
+    usage: "/sheepwars [rank|mastery [a|b]|summary <public|team|private>|training]"
     aliases: [ swprofile ]

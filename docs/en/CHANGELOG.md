@@ -6,6 +6,9 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-12-09
 
+- Allow SheepWars rejoin retries after failed transfers and let players leave the queue from the game sheet.
+- Add personal Fallen Kingdoms results to Profile and a private SheepWars practice arena to the game sheet.
+- Add Bedrock to the isolated interactive stack and optional incident and recovery notifications to diagnostics.
 - Save SheepWars kits and hotbar layouts and Fallen Kingdoms kits and kingdoms in selection order. Late reads preserve choices made during play.
 - Keep the last player in `/queue` when their transfer fails and prevent duplicate attempts during connection.
 - Fix the Windows Maven wrapper with a regular `.m2` directory and make command and identifier matching independent of the JVM locale.

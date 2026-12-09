@@ -310,6 +310,7 @@ templates:
     max-instances: 2
     environment:
       GAME_MODE: "QUICK_PLAY"
+      RESULT_MODE: "BETA"
       MAP_ID: "cactus"
       FK_MIN_PLAYERS_PER_KINGDOM: "1"
       FK_MAX_PLAYERS_PER_KINGDOM: "6"
@@ -347,6 +348,7 @@ templates:
     max-instances: 2
     environment:
       GAME_MODE: "QUICK_PLAY"
+      RESULT_MODE: "BETA"
       MAP_ID: "cactus"
       FK_MIN_PLAYERS_PER_KINGDOM: "2"
       FK_MAX_PLAYERS_PER_KINGDOM: "6"

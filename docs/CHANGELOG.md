@@ -6,6 +6,9 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ### 2026-12-09
 
+- Permet de réessayer un retour SheepWars après un transfert raté et de quitter la file depuis la fiche du jeu.
+- Ajoute les résultats personnels Fallen Kingdoms au Profil et un terrain privé d’entraînement SheepWars aux fiches de jeu.
+- Ajoute Bedrock à la pile interactive isolée et des notifications optionnelles d’incident et de rétablissement pour le diagnostic.
 - Préserve l’ordre des sauvegardes de kit et de barre SheepWars et des choix de kit et de royaume Fallen Kingdoms. Les lectures tardives respectent les choix faits en jeu.
 - Conserve le dernier joueur de `/queue` dans la file si son transfert échoue et empêche les tentatives en double pendant la connexion.
 - Corrige le wrapper Maven Windows avec un répertoire `.m2` ordinaire et rend les commandes et identifiants indépendants de la langue de la JVM.

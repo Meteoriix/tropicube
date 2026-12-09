@@ -164,18 +164,24 @@ public class PlayerConnectionListener {
     public void onServerPreConnect(ServerPreConnectEvent event) {
         String serverName = event.getOriginalServer().getServerInfo().getName();
         serverManager.getInstanceByName(serverName).ifPresent(instance -> {
-            boolean testUnavailable = instance.getMode() == InstanceMode.TEST
-                    && (!TropiServerManager.soloTestsEnabled()
-                        || !event.getPlayer().hasPermission("tropicube.admin")
-                        || !instance.getStatus().acceptsGameUpdates()
-                        || instance.getStatus() == ServerInstance.Status.GAME_ENDING);
-            if (testUnavailable || (instance.isWhitelisted()
-                    && !instance.isWhitelistedPlayer(event.getPlayer().getUniqueId())
-                    && (instance.getMode() == InstanceMode.TEST
-                        || !event.getPlayer().hasPermission("tropicube.bypass.whitelist")))) {
+            Player player = event.getPlayer();
+            UUID playerId = player.getUniqueId();
+            boolean allowed = instance.getMode() == InstanceMode.TEST
+                    ? privateSessionAllowed(instance, playerId, player.hasPermission("tropicube.admin"),
+                            TropiServerManager.soloTestsEnabled(), TropiServerManager.trainingEnabled())
+                    : !instance.isWhitelisted() || instance.isWhitelistedPlayer(playerId)
+                            || player.hasPermission("tropicube.bypass.whitelist");
+            if (!allowed) {
                 event.setResult(ServerPreConnectEvent.ServerResult.denied());
-                event.getPlayer().sendMessage(lm.getComponent(event.getPlayer().getUniqueId(), "proxy.whitelist"));
+                player.sendMessage(lm.getComponent(playerId, "proxy.whitelist"));
             }
         });
+    }
+
+    static boolean privateSessionAllowed(ServerInstance instance, UUID playerId, boolean admin,
+                                         boolean testsEnabled, boolean trainingEnabled) {
+        return instance.isWhitelistedPlayer(playerId) && instance.getStatus().acceptsGameUpdates()
+                && instance.getStatus() != ServerInstance.Status.GAME_ENDING
+                && (instance.isTraining() ? trainingEnabled : testsEnabled && admin);
     }
 }

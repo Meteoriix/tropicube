@@ -42,6 +42,7 @@ public class TropiServerManager {
     private final Map<String, ServerTemplate> templates = new ConcurrentHashMap<>();
     // Instances actives : instanceId -> ServerInstance
     private final Map<String, ServerInstance> activeInstances = new ConcurrentHashMap<>();
+    private final Set<UUID> sheepWarsRejoins = ConcurrentHashMap.newKeySet();
     private final Map<String, AtomicInteger> pendingCreations = new ConcurrentHashMap<>();
     private final InFlightCreationRegistry<String, ServerInstance> matchmakingCreations =
             new InFlightCreationRegistry<>();
@@ -96,6 +97,14 @@ public class TropiServerManager {
 
     private void subscribeToProxyCommands() {
         redisManager.subscribeToCommands(message -> {
+            if (message.startsWith("PROXY:REJOIN_SHEEPWARS:")) {
+                String[] parts = message.split(":", 4);
+                if (parts.length == 4) {
+                    UUID playerId = UUID.fromString(parts[2]);
+                    scheduler.execute(() -> rejoinSheepWars(playerId, parts[3]));
+                }
+                return;
+            }
             // Format: "PROXY:CONNECT:<uuid>:<serverName>"
             if (message.startsWith("PROXY:CONNECT:")) {
                 String rest = message.substring("PROXY:CONNECT:".length());
@@ -231,6 +240,25 @@ public class TropiServerManager {
                 try {
                     cancelMatchmaking(UUID.fromString(message.substring("PROXY:CANCEL_MATCHMAKING:".length())));
                 } catch (IllegalArgumentException ignored) { }
+                return;
+            }
+
+            if (message.startsWith("PROXY:SHEEPWARS_TRAINING:")) {
+                UUID playerId = UUID.fromString(message.substring("PROXY:SHEEPWARS_TRAINING:".length()));
+                proxy.getPlayer(playerId).ifPresent(player -> {
+                    if (!trainingEnabled()) {
+                        player.sendMessage(languageManager.getComponent(playerId, "proxy.training-disabled"));
+                        return;
+                    }
+                    var origin = player.getCurrentServer().map(ServerConnection::getServer);
+                    if (!inLobby(player)) return;
+                    joinPrivateSession(player, "sheepwars", true).whenComplete((joined, failure) -> {
+                        if (!Boolean.TRUE.equals(joined) && player.isActive()
+                                && origin.equals(player.getCurrentServer().map(ServerConnection::getServer))) {
+                            player.sendMessage(languageManager.getComponent(playerId, "proxy.training-unavailable"));
+                        }
+                    });
+                });
                 return;
             }
 
@@ -501,6 +529,30 @@ public class TropiServerManager {
         });
     }
 
+    private void rejoinSheepWars(UUID playerId, String instanceId) {
+        var player = proxy.getPlayer(playerId).orElse(null);
+        if (player == null || !inLobby(player) || !sheepWarsRejoins.add(playerId)) return;
+        try {
+            ServerInstance instance = activeInstances.get(instanceId);
+            if (instance == null || !"SHEEPWARS".equalsIgnoreCase(instance.getServerType())
+                    || instance.getStatus() != ServerInstance.Status.GAME_PLAYING
+                    || !instanceId.equals(redisManager.get("sw:left-game:" + playerId))) {
+                sheepWarsRejoins.remove(playerId);
+                return;
+            }
+            var target = proxy.getServer(instance.getServerName());
+            if (target.isEmpty()) {
+                sheepWarsRejoins.remove(playerId);
+                return;
+            }
+            redisManager.set("transfer:" + playerId, "1", 10);
+            trackTransfer(player, target.get()).whenComplete((result, failure) -> sheepWarsRejoins.remove(playerId));
+        } catch (RuntimeException failure) {
+            sheepWarsRejoins.remove(playerId);
+            logger.warn("SheepWars rejoin could not be completed for {}", playerId, failure);
+        }
+    }
+
     public record TemplateDiagnostic(String template, long creating, long waitingForPaper, long ready,
                                      long creationFailures, long lastMillis, long averageMillis,
                                      long transferring, long transfers, long transferFailures) {}
@@ -535,12 +587,14 @@ public class TropiServerManager {
 
     private static final class SoloTestSession {
         private final String templateId;
+        private final boolean training;
         private final CompletableFuture<ServerInstance> instance;
         private CompletableFuture<Boolean> transfer;
         private boolean stopping;
 
-        private SoloTestSession(String templateId, CompletableFuture<ServerInstance> instance) {
+        private SoloTestSession(String templateId, boolean training, CompletableFuture<ServerInstance> instance) {
             this.templateId = templateId;
+            this.training = training;
             this.instance = instance;
         }
     }
@@ -549,10 +603,23 @@ public class TropiServerManager {
     public CompletableFuture<Boolean> joinSoloTest(Player owner, String templateId) {
         if (!soloTestsEnabled() || !Set.of("sheepwars", "fallenkingdoms").contains(templateId))
             return CompletableFuture.completedFuture(false);
+        return joinPrivateSession(owner, templateId, false);
+    }
+
+    public static boolean trainingEnabled() {
+        return Boolean.parseBoolean(System.getenv().getOrDefault("TROPICUBE_SHEEPWARS_TRAINING", "true"));
+    }
+
+    private boolean inLobby(Player player) {
+        return player.getCurrentServer().flatMap(connection -> getInstanceByName(connection.getServerInfo().getName()))
+                .filter(instance -> "LOBBY".equalsIgnoreCase(instance.getServerType())).isPresent();
+    }
+
+    private CompletableFuture<Boolean> joinPrivateSession(Player owner, String templateId, boolean training) {
         UUID ownerId = owner.getUniqueId();
         synchronized (soloTests) {
             SoloTestSession session = findSoloTest(ownerId);
-            if (session != null && (session.stopping || !session.templateId.equals(templateId)))
+            if (session != null && (session.stopping || session.training != training || !session.templateId.equals(templateId)))
                 return CompletableFuture.completedFuture(false);
             if (session == null) {
                 // A creation owns the slot before Docker registers the instance and until cleanup.
@@ -560,11 +627,10 @@ public class TropiServerManager {
                         || activeInstances.values().stream().anyMatch(instance -> instance.getMode() == InstanceMode.TEST)
                         || pendingRemovals.values().stream().anyMatch(instance -> instance.getMode() == InstanceMode.TEST))
                     return CompletableFuture.completedFuture(false);
-                if (owner.getCurrentServer().flatMap(connection -> getInstanceByName(connection.getServerInfo().getName()))
-                        .filter(instance -> "LOBBY".equalsIgnoreCase(instance.getServerType())).isEmpty())
-                    return CompletableFuture.completedFuture(false);
-                session = new SoloTestSession(templateId, createServer(templateId, null, true,
-                        Map.of("GAME_MODE", "TEST", "IS_HOST", "true", "HOST_UUID", ownerId.toString())));
+                if (!inLobby(owner)) return CompletableFuture.completedFuture(false);
+                session = new SoloTestSession(templateId, training, createServer(templateId, null, true,
+                        Map.of("GAME_MODE", "TEST", "IS_HOST", "true", "HOST_UUID", ownerId.toString(),
+                                "SHEEPWARS_TRAINING", Boolean.toString(training))));
                 soloTests.put(ownerId, session);
             }
             if (session.transfer != null && !session.transfer.isDone()) return session.transfer;
@@ -617,7 +683,8 @@ public class TropiServerManager {
                 .filter(instance -> instance.getMode() == InstanceMode.TEST && instance.isOnline())
                 .filter(instance -> instance.isWhitelistedPlayer(ownerId))
                 .findFirst().map(instance -> {
-                    var restored = new SoloTestSession(instance.getTemplateId(), CompletableFuture.completedFuture(instance));
+                    var restored = new SoloTestSession(instance.getTemplateId(), instance.isTraining(),
+                            CompletableFuture.completedFuture(instance));
                     soloTests.put(ownerId, restored);
                     return restored;
                 }).orElse(null);

@@ -35,12 +35,14 @@ public final class GameStatisticsService {
             try {
                 int inserted;
                 try (PreparedStatement statement = connection.prepareStatement("""
-                        INSERT IGNORE INTO tropicube_game_results(match_id, game_id, end_cause, winners, ended_at)
-                        VALUES (?, ?, ?, ?, ?)
+                        INSERT IGNORE INTO tropicube_game_results(match_id, game_id, end_cause, winners, ended_at, mode)
+                        VALUES (?, ?, ?, ?, ?, ?)
                         """)) {
                     statement.setString(1, result.matchId().toString()); statement.setString(2, result.gameId());
                     statement.setString(3, result.cause()); statement.setString(4, String.join(",", result.winners()));
-                    statement.setTimestamp(5, Timestamp.from(result.endedAt())); inserted = statement.executeUpdate();
+                    statement.setTimestamp(5, Timestamp.from(result.endedAt()));
+                    statement.setString(6, result.mode());
+                    inserted = statement.executeUpdate();
                 }
                 if (inserted == 0) { connection.rollback(); return false; }
                 try (PreparedStatement detail = connection.prepareStatement("""

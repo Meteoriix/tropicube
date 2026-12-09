@@ -112,6 +112,10 @@ commands:
 
 # SheepWars
 sw:
+  training-title: "<gold>Schaf auswählen"
+  training-guide: "<gray>Wähle mit dem Buch ein Schaf. Du kannst auch /sheepwars training verwenden."
+  training-unavailable: "<sw><yellow>Dieses Menü ist im SheepWars-Training verfügbar."
+  training-inventory-full: "<sw><yellow>Mache einen Platz frei oder benutze ein Schaf, bevor du ein weiteres nimmst."
   test-preferences-unavailable: "<yellow>Meisterschafts- und Zusammenfassungseinstellungen sind im Solotest nicht verfügbar.</yellow>"
   summary-mode-test: "<aqua>Solotest</aqua>"
   sheep-pass-guide: "<yellow>Schleiche und benutze das Schaf auf einen nahen Mitspieler, um es ihm zu geben."
@@ -441,6 +445,11 @@ season:
   reward-badge-radiant: "Abzeichen Radiant"
 
 lobby:
+  sw-rejoin-pending: "<tc><yellow>Rückkehr zur Partie läuft…"
+  sw-rejoin-retry: "<tc><yellow>Der Transfer ist fehlgeschlagen. Versuche es über Spiele oder /rejoin erneut."
+  game-training: "<aqua>Einzeltraining"
+  game-training-request: "<tc><yellow>Die SheepWars-Trainingsarena wird vorbereitet…"
+  game-queue-leave: "<red>Warteschlange verlassen"
   queue-phase-waiting: "<gray>In der Warteschlange</gray>"
   queue-phase-preparing: "<yellow>Server wird vorbereitet</yellow>"
   queue-phase-transferring: "<aqua>Verbindung wird hergestellt</aqua>"
@@ -885,10 +894,17 @@ clan:
   usage: "<tc><yellow>Nutzung: /clan info|create \\<Name> \\<Tag>|invite|accept|leave|kick|promote|demote|transfer|ranking"
 
 center:
+  match-sheepwars: "<gold>SheepWars"
+  match-fallenkingdoms: "<gold>Fallen Kingdoms"
+  match-selected: "<green>Aktuelles Spiel"
+  match-filter: "<yellow>▶ Linksklick: Ergebnisse für dieses Spiel anzeigen."
+  match-fk-entry: "<gold>Fallen Kingdoms <gray>• <white>{mode}"
+  match-mode-beta: "Beta"
+  match-objectives: "<gray>Eliminierungen <white>{kills}</white> • Tode <white>{deaths}</white> • Ziele <white>{objectives}"
   match-history: "<gold>☷ Letzte Partien"
-  match-history-action: "<yellow>▶ Linksklick: deine SheepWars-Ergebnisse ansehen"
+  match-history-action: "<yellow>▶ Linksklick: Ergebnisse nach Spiel anzeigen."
   match-history-title: "<gold>Letzte Partien • Seite {page}"
-  match-empty: "<gray>Keine SheepWars-Ergebnisse gespeichert"
+  match-empty: "<gray>Für dieses Spiel sind keine Ergebnisse gespeichert"
   match-entry: "<gold>SheepWars <gray>• <white>{mode}"
   match-win: "<green>✓ Sieg"
   match-loss: "<red>Niederlage"

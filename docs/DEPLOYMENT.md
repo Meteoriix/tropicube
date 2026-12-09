@@ -431,4 +431,10 @@ Livrer Velocity et les backends du même lot. Pour activer les tests sur le rés
 
 ## Pile interactive de test
 
-Le lanceur reprend le modèle du contrôle Docker isolé et crée un projet, des réseaux et des volumes dédiés. Il génère ses propres secrets à partir du modèle `.env.example`. Seul le port Java de Velocity est publié sur la boucle locale. Les ports Paper et RCON restent internes au réseau Docker. Le nettoyage cible uniquement les ressources de ce projet. [Mode d’emploi](DEVELOPMENT.md#tester-seul-un-mini-jeu)
+Le lanceur reprend le modèle du contrôle Docker isolé et crée un projet, des réseaux et des volumes dédiés. Il génère ses propres secrets à partir du modèle `.env.example`. Le port Java de Velocity est publié sur la boucle locale. `playtest.py start --bedrock-port` publie également Bedrock sur `127.0.0.1:19142` en TCP et UDP. Un numéro de port explicite peut suivre l’option. Arrêter la pile avant de modifier ce port. Les ports Paper et RCON restent internes au réseau Docker. Le nettoyage cible uniquement les ressources de ce projet. [Mode d’emploi](DEVELOPMENT.md#tester-seul-un-mini-jeu)
+
+## Notifications de diagnostic
+
+Définir `TROPICUBE_ALERT_WEBHOOK` dans le fichier privé `ops.env` chargé par systemd, ou ajouter la propriété de même nom aux réglages privés Windows. Le récepteur HTTPS reçoit un JSON avec `id`, `incident_id`, `status`, `alert` et `at` en secondes Unix. Il doit répondre en 2xx. Dédupliquer avec l’en-tête `Idempotency-Key` en cas de réponse perdue. Le diagnostic attend deux observations du même problème espacées d’au moins trente secondes pour signaler l’ouverture. Il signale le rétablissement dès que le problème disparaît. L’état et les événements à réessayer sont conservés dans le répertoire privé des opérations.
+
+`python -B tools/ops/tropicube_ops.py diagnose --simulate-alerts` imprime un scénario local sans connexion réseau ni écriture de l’état des incidents.

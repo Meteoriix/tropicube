@@ -6,6 +6,7 @@ After=docker.service
 Type=oneshot
 WorkingDirectory=/opt/tropicube
 Environment=TROPICUBE_OPS_STATE=/var/lib/tropicube-ops
+EnvironmentFile=-/etc/tropicube/ops.env
 ExecStart=/usr/bin/python3 /opt/tropicube/tools/ops/tropicube_ops.py diagnose
 UMask=0077
 TimeoutStartSec=55s

@@ -133,6 +133,8 @@ Grade purchases lock the profile and economy rows in one MySQL transaction, reva
 
 ## Persistence
 
+Profile recent matches has separate SheepWars and Fallen Kingdoms views. Fallen Kingdoms shows personal eliminations, deaths, and objectives. V018 adds a nullable mode to generic results so older rows remain visible as Unknown mode.
+
 Each SheepWars or Fallen Kingdoms instance loads and saves game preferences in order outside the Paper thread, with up to 256 queued operations. Choices made during a session take precedence over a late read. Fallen Kingdoms updates only the field that changed, kit or kingdom. At shutdown, Core allows accepted operations up to five seconds to finish before closing the MySQL pool.
 
 Network level `n` begins at `100 × (n-1)²` XP. Core loads it on join and displays it in the experience bar; the gauge shows progress toward the next level and refreshes after every XP gain or mission reward. Personal rotations use the `Europe/Paris` day and ISO week, with five daily and three weekly slots. Players receive two daily rerolls, plus two through `tropicube.missions.reroll.bonus`. Claiming completion, currency, transaction history, and XP is one SQL transaction.
@@ -192,3 +194,7 @@ Velocity reuses Docker creation and lobby return for `TEST` instances. The white
 Velocity owns `matchmaking:phase:<uuid>`. Each replacement is an atomic `SET` with a TTL. The 150-second preparation stage requires a matching queue reservation. A transfer expires after 15 seconds and has a unique token. Completion uses compare-and-delete to clear only the corresponding transfer. Lobby reads both keys off the Paper thread and renders the indicator in Games and the scoreboard. A reservation on its own means the player is queued.
 
 The party leader starts a beacon hunt from **Social → Party** with at least two members in the same lobby. Participants share progress. A departure or transfer removes the player, and the hunt ends when fewer than two participants remain. Lobby keeps hunt progress in memory.
+
+The game sheet offers a primary-click queue exit while waiting or preparing. The lobby reads the existing `sw:left-game:<uuid>` reservation without consuming it. Velocity verifies the reservation and the running instance, with one rejoin attempt in flight per player. SheepWars clears the marker on return or expiry.
+
+SheepWars practice keeps the network `TEST` mode and adds a `training` flag to the instance snapshot. Velocity checks that flag, the feature toggle, the instance state and the owner on admission. Administrative tests retain their own toggle and permission.

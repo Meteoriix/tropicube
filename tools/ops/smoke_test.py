@@ -24,7 +24,17 @@ def compose_command(project, stage):
     return ["docker", "compose", "--env-file", ".env.example", "-p", project, "-f", str(stage / "compose.json")]
 
 
-def prepare_stack(project, stage, tag, *, interactive=False, backend_port_offset=10000):
+def interactive_ports(bedrock_port=None):
+    ports = [{"host_ip": "127.0.0.1", "target": 25577, "protocol": "tcp"}]
+    if bedrock_port is not None:
+        if not 1024 <= bedrock_port <= 65535:
+            raise ValueError("Le port Bedrock doit être compris entre 1024 et 65535.")
+        ports.extend({"host_ip": "127.0.0.1", "published": str(bedrock_port), "target": 19132, "protocol": protocol}
+                     for protocol in ("tcp", "udp"))
+    return ports
+
+
+def prepare_stack(project, stage, tag, *, interactive=False, backend_port_offset=10000, bedrock_port=None):
     """Render a separate Compose project and its Velocity configuration."""
     # Discard production settings inherited from the shell before resolving the model.
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
@@ -50,7 +60,8 @@ def prepare_stack(project, stage, tag, *, interactive=False, backend_port_offset
             if interactive:
                 service["environment"]["TROPICUBE_SOLO_TESTS"] = "true"
                 service["environment"]["TROPICUBE_PRIVATE_BACKEND_PORTS"] = "true"
-                service["ports"] = [{"host_ip": "127.0.0.1", "target": 25577, "protocol": "tcp"}]
+                service["ports"] = interactive_ports(bedrock_port)
+                service["environment"]["CFG_BEDROCK_PORT"] = "19132"
     source = command("docker", "run", "--rm", "--entrypoint", "cat",
                      "tropicube-velocity:" + tag,
                      "/opt/tropicube/server/plugins/tropicube-velocity/config.yml") + "\n"

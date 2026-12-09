@@ -15,7 +15,7 @@ class NetworkGameResultTest {
         Set<String> winners = new HashSet<>(Set.of("BLUE"));
         List<NetworkGameResult.PlayerResult> players = new ArrayList<>(List.of(
                 new NetworkGameResult.PlayerResult(UUID.randomUUID(), true, false, 1, 0, 1)));
-        NetworkGameResult result = new NetworkGameResult(UUID.randomUUID(), "fallenkingdoms", "LAST_KINGDOM", winners, Instant.now(), players);
+        NetworkGameResult result = new NetworkGameResult(UUID.randomUUID(), "fallenkingdoms", "QUICK_PLAY", "LAST_KINGDOM", winners, Instant.now(), players);
         winners.clear(); players.clear();
         assertEquals(Set.of("BLUE"), result.winners());
         assertEquals(1, result.players().size());

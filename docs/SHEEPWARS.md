@@ -207,3 +207,9 @@ Après l'écran de fin, SheepWars publie `PROXY:FINISH_GAME:<instanceId>`. Veloc
 Chaque résultat est enregistré avec mode, carte, équipes, kit, éliminations, morts, moutons lancés et cote avant/après. L'écran final affiche le résultat personnel et les distinctions « éliminations » et « moutons ». Le profil agrégé réutilise ces données sans créer de nouvelle file de clan. `/sheepwars summary public|team|private` conserve le niveau de détail souhaité pour les présentations publiques futures.
 
 Pour l'installation complète, la création des images et la configuration des cartes, consulter [Déploiement](DEPLOYMENT.md) et [Configuration](CONFIGURATION.md).
+
+## Entraînement solo
+
+Depuis **Jeux → SheepWars → Entraînement solo**, ouvre un terrain privé, choisis ton kit et démarre depuis les réglages de l’hôte. En jeu, le livre ou `/sheepwars training` propose cinq moutons à la demande. Les explosions de zone peuvent toucher la cible d’exercice. Elle réapparaît si elle est détruite ou éloignée. Abordage permet de travailler la trajectoire et le franchissement. Les interactions propres aux joueurs restent à essayer en multijoueur.
+
+L’entraînement n’accorde ni cote, ni XP, ni progression de mission. Il partage la limite d’une session privée avec les tests administrateur. Le serveur expire après deux minutes sans joueur ou cinq minutes après son ouverture. `/hub` permet de quitter avant la fin.

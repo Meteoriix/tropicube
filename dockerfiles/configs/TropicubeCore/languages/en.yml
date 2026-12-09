@@ -112,6 +112,10 @@ commands:
 
 # SheepWars
 sw:
+  training-title: "<gold>Choose a sheep"
+  training-guide: "<gray>Use the book to choose a sheep. You can also use /sheepwars training."
+  training-unavailable: "<sw><yellow>This menu is available during SheepWars training."
+  training-inventory-full: "<sw><yellow>Free a slot or use a sheep before taking another."
   test-preferences-unavailable: "<yellow>Mastery and summary settings are unavailable during solo tests.</yellow>"
   summary-mode-test: "<aqua>Solo test</aqua>"
   sheep-pass-guide: "<yellow>Crouch and use the sheep on a nearby teammate to pass it."
@@ -451,6 +455,11 @@ season:
   reward-badge-radiant: "Badge Radiant"
 
 lobby:
+  sw-rejoin-pending: "<tc><yellow>Returning to the match…"
+  sw-rejoin-retry: "<tc><yellow>The transfer did not complete. Try again from Games or with /rejoin."
+  game-training: "<aqua>Solo training"
+  game-training-request: "<tc><yellow>Preparing the SheepWars practice arena…"
+  game-queue-leave: "<red>Leave queue"
   queue-phase-waiting: "<gray>In queue</gray>"
   queue-phase-preparing: "<yellow>Preparing server</yellow>"
   queue-phase-transferring: "<aqua>Transferring</aqua>"
@@ -895,10 +904,17 @@ clan:
   usage: "<tc><yellow>Usage: /clan info|create \\<name> \\<tag>|invite|accept|leave|kick|promote|demote|transfer|ranking"
 
 center:
+  match-sheepwars: "<gold>SheepWars"
+  match-fallenkingdoms: "<gold>Fallen Kingdoms"
+  match-selected: "<green>Current game"
+  match-filter: "<yellow>▶ Left click: view results for this game."
+  match-fk-entry: "<gold>Fallen Kingdoms <gray>• <white>{mode}"
+  match-mode-beta: "Beta"
+  match-objectives: "<gray>Eliminations <white>{kills}</white> • Deaths <white>{deaths}</white> • Objectives <white>{objectives}"
   match-history: "<gold>☷ Recent matches"
-  match-history-action: "<yellow>▶ Left click: view your SheepWars results."
+  match-history-action: "<yellow>▶ Left click: view your results by game."
   match-history-title: "<gold>Recent matches • Page {page}"
-  match-empty: "<gray>No SheepWars results recorded"
+  match-empty: "<gray>No results recorded for this game"
   match-entry: "<gold>SheepWars <gray>• <white>{mode}"
   match-win: "<green>✓ Victory"
   match-loss: "<red>Defeat"

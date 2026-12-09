@@ -13,6 +13,9 @@ $settings = Get-Content -LiteralPath (Join-Path $repositoryRoot '.runtime/window
 foreach ($name in @('RESTIC_REPOSITORY', 'RESTIC_PASSWORD_FILE', 'TROPICUBE_OPS_STATE', 'TROPICUBE_BACKUP_MODE')) {
     [Environment]::SetEnvironmentVariable($name, [string]$settings.$name, 'Process')
 }
+if ($settings.PSObject.Properties['TROPICUBE_ALERT_WEBHOOK']) {
+    $env:TROPICUBE_ALERT_WEBHOOK = [string]$settings.TROPICUBE_ALERT_WEBHOOK
+}
 $env:PATH = "$($settings.toolsDirectory);$($settings.dockerDirectory);$($settings.gitDirectory);$env:PATH"
 Set-Location $repositoryRoot
 if ($Command -eq 'environment') { return }

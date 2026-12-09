@@ -21,6 +21,7 @@ import fr.tropicube.sheepwars.menu.GameSettingsMenu;
 import fr.tropicube.sheepwars.menu.MapSelectionMenu;
 import fr.tropicube.sheepwars.menu.KitMasteryMenu;
 import fr.tropicube.sheepwars.menu.HotbarLayoutMenu;
+import fr.tropicube.sheepwars.menu.TrainingMenu;
 import fr.tropicube.sheepwars.menu.TeamSelectionMenu;
 import fr.tropicube.sheepwars.menu.WhitelistMenu;
 import fr.tropicube.sheepwars.player.PlayerDataManager;
@@ -59,6 +60,7 @@ public final class TropicubeSheepwars extends JavaPlugin {
     private SheepWarsProgressionService progressionService;
     private KitMasteryMenu kitMasteryMenu;
     private HotbarLayoutMenu hotbarLayoutMenu;
+    private TrainingMenu trainingMenu;
     private KitMasteryCatalog kitMasteryCatalog;
     private SeasonRewardCatalog seasonRewardCatalog;
     private volatile boolean shuttingDown;
@@ -163,6 +165,7 @@ public final class TropicubeSheepwars extends JavaPlugin {
         this.whitelistMenu = new WhitelistMenu(this);
         this.kitMasteryMenu = new KitMasteryMenu(this);
         this.hotbarLayoutMenu = new HotbarLayoutMenu(this);
+        this.trainingMenu = new TrainingMenu(this);
         this.sheepManager.buildWeightCache();
 
         redisManager.subscribeToPlayerEvents(this::handlePlayerIdentityEvent);
@@ -179,10 +182,14 @@ public final class TropicubeSheepwars extends JavaPlugin {
         getServer().getPluginManager().registerEvents(whitelistMenu, this);
         getServer().getPluginManager().registerEvents(kitMasteryMenu, this);
         getServer().getPluginManager().registerEvents(hotbarLayoutMenu, this);
+        getServer().getPluginManager().registerEvents(trainingMenu, this);
         java.util.Objects.requireNonNull(getCommand("sheepwars"), "Commande sheepwars absente de plugin.yml")
                 .setExecutor(new SheepWarsCommand(this));
 
         gameManager.loadGame();
+        if (gameManager.isTraining()) {
+            getServer().getScheduler().runTaskLater(this, gameManager::expireTraining, 6000L);
+        }
     }
 
     public MenuTemplateRegistry getMenuTemplates() { return menuTemplates; }
@@ -200,6 +207,7 @@ public final class TropicubeSheepwars extends JavaPlugin {
                     gameManager.refreshLanguage(player);
                     scoreboardManager.updateAll();
                     hotbarLayoutMenu.refreshLanguage(player);
+                    trainingMenu.refreshLanguage(player);
                 });
             } catch (IllegalArgumentException invalid) {
                 getLogger().warning(MessageStyle.log("sw", "SYSTEM", "<yellow>Événement de langue avec UUID invalide"));
@@ -233,6 +241,7 @@ public final class TropicubeSheepwars extends JavaPlugin {
 
     public RedisManager getRedisManager() { return redisManager; }
     public HotbarLayoutMenu getHotbarLayoutMenu() { return hotbarLayoutMenu; }
+    public TrainingMenu getTrainingMenu() { return trainingMenu; }
     public TropicubeCore getCorePlugin() { return corePlugin; }
     public GameManager getGameManager() { return gameManager; }
     public PlayerDataManager getPlayerDataManager() { return playerDataManager; }

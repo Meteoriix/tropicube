@@ -77,6 +77,7 @@ public class GameManager {
     private int countdown;
     private int gameTime;
     private org.bukkit.entity.LivingEntity testTarget;
+    private Location testTargetSpawn;
     private long gameStartedAt;
     private final GlowingEntities glowingEntities;
     private final TeamPowerUpManager teamPowerUpManager;
@@ -614,12 +615,8 @@ public class GameManager {
         if (mode == SheepWarsMode.TEST) {
             GameTeam playerTeam = players.values().iterator().next().getTeam();
             GameTeam opposite = playerTeam == GameTeam.RED ? GameTeam.BLUE : GameTeam.RED;
-            Location location = shuffledSpawns.get(opposite).getFirst();
-            testTarget = location.getWorld().spawn(location, org.bukkit.entity.Pig.class, target -> {
-                target.setAI(false);
-                target.setPersistent(false);
-                target.setRemoveWhenFarAway(false);
-            });
+            testTargetSpawn = shuffledSpawns.get(opposite).getFirst();
+            spawnTestTarget();
         }
 
         // Teleport each player to their team's spawn
@@ -654,6 +651,7 @@ public class GameManager {
             // Starter kit (modified depending on the class chosen)
             giveBaseKit(p, gp);
             applyKitEffects(p, gp);
+            if (isTraining()) plugin.getTrainingMenu().giveSelector(p);
 
         // Welcome title
             p.showTitle(Title.title(
@@ -667,7 +665,7 @@ public class GameManager {
 
         int blueCount = getTeamPlayers(GameTeam.BLUE).size();
         int redCount = getTeamPlayers(GameTeam.RED).size();
-        if (blueCount != redCount) {
+        if (!isTraining() && blueCount != redCount) {
             GameTeam disadvantaged = blueCount > redCount ? GameTeam.RED : GameTeam.BLUE;
             List<GamePlayer> disadvantagedPlayers = getTeamPlayers(disadvantaged);
             List<Integer> bonuses = UnderdogBonusAllocator.allocate(disadvantagedPlayers.size(),
@@ -689,7 +687,7 @@ public class GameManager {
 
         broadcastLang("sw.game-started");
 
-        sheepDeliverySchedule = new SheepDeliverySchedule(sheepDelaySeconds, players.keySet());
+        sheepDeliverySchedule = isTraining() ? null : new SheepDeliverySchedule(sheepDelaySeconds, players.keySet());
         teamPowerUpManager.start(selectedMap);
 
         // Periodic task during the game
@@ -757,7 +755,7 @@ public class GameManager {
         p.getInventory().setItem(EquipmentSlot.FEET, boots);
 
         // Starting sheep
-        giveCombatSheep(p, plugin.getSheepManager().randomSheepType(p.getUniqueId()));
+        if (!isTraining()) giveCombatSheep(p, plugin.getSheepManager().randomSheepType(p.getUniqueId()));
         if (plugin.getSheepManager().sheepPassEnabled()) {
             p.sendMessage(LangHelper.component(p, "sw.sheep-pass-guide"));
         }
@@ -823,6 +821,11 @@ public class GameManager {
     private void gameTick() {
         gameTime--;
         expireCombatEffects();
+        if (isTraining() && (testTarget == null || !testTarget.isValid()
+                || testTarget.getLocation().distanceSquared(testTargetSpawn) > 36)) {
+            removeTestTarget();
+            spawnTestTarget();
+        }
 
         if (gameTime <= 0) {
             // Tie by timeout: the team with the most players alive wins
@@ -1341,6 +1344,34 @@ public class GameManager {
         players.clear();
         glowingEntities.disable();
         if (plugin.getSheepManager() != null) plugin.getSheepManager().reset();
+    }
+
+    public boolean isTraining() {
+        return mode == SheepWarsMode.TEST && "true".equals(System.getenv("SHEEPWARS_TRAINING"));
+    }
+
+    /** Exposes only the training target to the radial damage calculation. */
+    public org.bukkit.entity.LivingEntity trainingTarget() {
+        return isTraining() && testTarget != null && testTarget.isValid() ? testTarget : null;
+    }
+
+    public void expireTraining() {
+        if (state == GameState.PLAYING) {
+            endGame(null);
+        } else if (state == GameState.WAITING || state == GameState.STARTING) {
+            if (currentTask != null) currentTask.cancel();
+            state = GameState.ENDING;
+            updateInstanceStatus(ServerInstance.Status.GAME_ENDING);
+            if (instanceId != null) io.run(() -> plugin.getRedisManager().requestGameReturn(instanceId, true));
+        }
+    }
+
+    private void spawnTestTarget() {
+        testTarget = testTargetSpawn.getWorld().spawn(testTargetSpawn, org.bukkit.entity.Pig.class, target -> {
+            target.setAI(false);
+            target.setPersistent(false);
+            target.setRemoveWhenFarAway(false);
+        });
     }
 
     private void removeTestTarget() {

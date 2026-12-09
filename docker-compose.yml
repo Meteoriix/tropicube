@@ -112,6 +112,7 @@ services:
       ENABLE_RCON: "true"
       TOTP_MASTER_KEY: "${TOTP_MASTER_KEY:?TOTP_MASTER_KEY manquant dans .env}"
       TROPICUBE_SOLO_TESTS: "${TROPICUBE_SOLO_TESTS:-false}"
+      TROPICUBE_SHEEPWARS_TRAINING: "${TROPICUBE_SHEEPWARS_TRAINING:-true}"
     stop_grace_period: 60s
     depends_on:
       redis:

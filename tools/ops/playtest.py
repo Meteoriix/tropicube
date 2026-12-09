@@ -8,7 +8,7 @@ import re
 import subprocess
 import time
 
-from smoke_test import ROOT, command, compose_command, prepare_stack
+from smoke_test import ROOT, command, compose_command, interactive_ports, prepare_stack
 from tropicube_ops import operation_lock
 
 PROJECT = "tropicube-playtest-" + sha256(str(ROOT).encode()).hexdigest()[:10]
@@ -42,25 +42,32 @@ def latest_lot():
     return lot
 
 
-def start(tag):
+def start(tag, bedrock_port=None):
     if tag is not None and not re.fullmatch(r"\d{8}-\d{6}", tag):
         raise ValueError("Indique le tag UTC du lot au format AAAAMMJJ-HHMMSS.")
     if (STAGE / "compose.json").exists():
         spec = json.loads((STAGE / "compose.json").read_text(encoding="utf-8"))
         if tag is not None and spec["services"]["velocity"]["image"] != "tropicube-velocity:" + tag:
             raise RuntimeError("Arrête la pile de test avant de changer de lot.")
+        if bedrock_port is not None and spec["services"]["velocity"]["ports"] != interactive_ports(bedrock_port):
+            raise RuntimeError("Arrête la pile de test avant de modifier le port Bedrock.")
         compose = compose_command(PROJECT, STAGE)
     else:
         tag = tag or latest_lot()
         for service in ("velocity", "lobby", "sheepwars", "fallenkingdoms"):
             command("docker", "image", "inspect", "tropicube-" + service + ":" + tag, "--format", "{{.Id}}")
         STAGE.mkdir(parents=True, exist_ok=True)
-        compose = prepare_stack(PROJECT, STAGE, tag, interactive=True, backend_port_offset=12000)
+        compose = prepare_stack(PROJECT, STAGE, tag, interactive=True,
+                                backend_port_offset=12000, bedrock_port=bedrock_port)
     command(*compose, "up", "-d", timeout=300)
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
         if ready_lobby():
-            return command(*compose, "port", "velocity", "25577")
+            spec = json.loads((STAGE / "compose.json").read_text(encoding="utf-8"))
+            endpoints = {"Java": command(*compose, "port", "velocity", "25577")}
+            if any(port["target"] == 19132 for port in spec["services"]["velocity"]["ports"]):
+                endpoints["Bedrock"] = command(*compose, "port", "--protocol", "udp", "velocity", "19132")
+            return endpoints
         time.sleep(3)
     raise RuntimeError("Le lobby de test n'est pas prêt. Consulte les journaux avec playtest.py logs.")
 
@@ -84,7 +91,9 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
-    actions.add_parser("start").add_argument("tag", nargs="?")
+    start_parser = actions.add_parser("start")
+    start_parser.add_argument("tag", nargs="?")
+    start_parser.add_argument("--bedrock-port", nargs="?", const=19142, type=int)
     actions.add_parser("grant").add_argument("player")
     actions.add_parser("logs")
     actions.add_parser("stop")
@@ -93,10 +102,11 @@ def main():
         if args.action == "start":
             STAGE.mkdir(parents=True, exist_ok=True)
             with operation_lock(STAGE / "operation.lock"):
-                print("Minecraft Java:", start(args.tag))
+                for edition, endpoint in start(args.tag, args.bedrock_port).items():
+                    print(f"Minecraft {edition}: {endpoint}")
         elif args.action == "grant":
-            if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", args.player):
-                raise ValueError("Indique ton pseudo Minecraft Java.")
+            if not re.fullmatch(r"(?:[A-Za-z0-9_]{3,16}|\.[A-Za-z0-9_]{1,16})", args.player):
+                raise ValueError("Indique le pseudo affiché en jeu, avec le préfixe Floodgate pour Bedrock.")
             lobby = ready_lobby()
             if lobby is None:
                 raise RuntimeError("Démarre la pile et connecte-toi au lobby de test.")

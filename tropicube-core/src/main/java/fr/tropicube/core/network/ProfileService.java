@@ -16,8 +16,10 @@ import java.util.concurrent.CompletableFuture;
 public final class ProfileService {
     public enum Access { FULL, SUMMARY, HIDDEN }
     public enum MatchOutcome { WIN, LOSS, DRAW }
-    public record SheepWarsMatch(String mode, MatchOutcome outcome, long endedAt, Long ratingChange) {}
-    public record MatchPage(List<SheepWarsMatch> matches, boolean hasNext) {
+    public enum MatchGame { SHEEPWARS, FALLEN_KINGDOMS }
+    public record MatchEntry(String mode, MatchOutcome outcome, long endedAt, Long ratingChange,
+                             int eliminations, int deaths, int objectives) {}
+    public record MatchPage(List<MatchEntry> matches, boolean hasNext) {
         public MatchPage { matches = List.copyOf(matches); }
     }
     public record ProfileTitle(String id, String displayKey) {}
@@ -60,31 +62,44 @@ public final class ProfileService {
         }));
     }
 
-    /** Lists committed SheepWars results belonging to the caller, most recent first. */
-    public CompletableFuture<MatchPage> recentSheepWarsMatches(UUID playerId, int page, int size) {
+    /** Lists committed results belonging to the caller, most recent first. */
+    public CompletableFuture<MatchPage> recentMatches(UUID playerId, MatchGame game, int page, int size) {
         if (page < 0 || size < 1 || size > 36) throw new IllegalArgumentException("Invalid match history page");
+        String query = switch (game) {
+            case SHEEPWARS -> """
+                    SELECT m.mode, m.ended_at, m.winning_team IS NULL AS draw,
+                           m.winning_team = p.team AS winner, p.rating_before, p.rating_after,
+                           0 AS eliminations, 0 AS deaths, 0 AS objectives
+                    FROM tropicube_sheepwars_match_players p
+                    JOIN tropicube_sheepwars_matches m ON m.id = p.match_id
+                    WHERE p.player_uuid = ? ORDER BY m.ended_at DESC, m.id DESC LIMIT ? OFFSET ?
+                    """;
+            case FALLEN_KINGDOMS -> """
+                    SELECT m.mode, UNIX_TIMESTAMP(m.ended_at) * 1000 AS ended_at, p.draw, p.winner,
+                           NULL AS rating_before, NULL AS rating_after, p.eliminations, p.deaths, p.objectives
+                    FROM tropicube_game_result_players p
+                    JOIN tropicube_game_results m ON m.match_id = p.match_id
+                    WHERE p.player_uuid = ? AND m.game_id = 'fallenkingdoms'
+                    ORDER BY m.ended_at DESC, m.match_id DESC LIMIT ? OFFSET ?
+                    """;
+        };
         return database.supplyAsync(() -> {
             try (Connection connection = database.getConnection();
-                 PreparedStatement statement = connection.prepareStatement("""
-                         SELECT m.mode, m.ended_at, m.winning_team, p.team, p.rating_before, p.rating_after
-                         FROM tropicube_sheepwars_match_players p
-                         JOIN tropicube_sheepwars_matches m ON m.id = p.match_id
-                         WHERE p.player_uuid = ? ORDER BY m.ended_at DESC, m.id DESC LIMIT ? OFFSET ?
-                         """)) {
+                 PreparedStatement statement = connection.prepareStatement(query)) {
                 statement.setQueryTimeout(5);
                 statement.setString(1, playerId.toString());
                 statement.setInt(2, size + 1);
                 statement.setLong(3, (long) page * size);
                 try (ResultSet rows = statement.executeQuery()) {
-                    List<SheepWarsMatch> matches = new ArrayList<>();
+                    List<MatchEntry> matches = new ArrayList<>();
                     while (matches.size() < size && rows.next()) {
-                        String winner = rows.getString("winning_team");
-                        MatchOutcome outcome = winner == null ? MatchOutcome.DRAW
-                                : winner.equals(rows.getString("team")) ? MatchOutcome.WIN : MatchOutcome.LOSS;
+                        MatchOutcome outcome = rows.getBoolean("draw") ? MatchOutcome.DRAW
+                                : rows.getBoolean("winner") ? MatchOutcome.WIN : MatchOutcome.LOSS;
                         Double before = rows.getObject("rating_before", Double.class);
                         Double after = rows.getObject("rating_after", Double.class);
                         Long change = before == null || after == null ? null : Math.round(after) - Math.round(before);
-                        matches.add(new SheepWarsMatch(rows.getString("mode"), outcome, rows.getLong("ended_at"), change));
+                        matches.add(new MatchEntry(rows.getString("mode"), outcome, rows.getLong("ended_at"), change,
+                                rows.getInt("eliminations"), rows.getInt("deaths"), rows.getInt("objectives")));
                     }
                     return new MatchPage(matches, rows.next());
                 }

@@ -367,3 +367,9 @@ Les prix représentent plusieurs missions quotidiennes de 35 à 50 unités et re
 `TROPICUBE_SOLO_TESTS` vaut `false` par défaut. Pour autoriser les tests depuis le lobby du réseau, définir `TROPICUBE_SOLO_TESTS=true` dans le `.env` de la pile principale et appliquer la configuration au prochain déploiement. Compose la transmet à Velocity uniquement. Velocity autorise une seule instance de test simultanée et lui applique les limites de mémoire et de capacité du template. Les backends de test reçoivent `GAME_MODE=TEST` et l’UUID du propriétaire. À l’activation ou à la désactivation, suivre la procédure de [déploiement](DEPLOYMENT.md).
 
 Le Lobby configure la chasse sous `beacon-hunt`. Elle est activée par défaut. `offsets` fournit de trois à huit paires entières `[x, z]` relatives au spawn du lobby, à 64 blocs au plus sur chaque axe. Les emplacements doivent être distincts et distants de plus de deux rayons. `radius-blocks` vaut 3 et accepte de 1 à 5 blocs. `duration-seconds` vaut 300 et accepte de 60 à 900 secondes. La proximité se calcule dans le plan horizontal dans le monde du lobby.
+
+## Entraînement et résultats de partie
+
+`TROPICUBE_SHEEPWARS_TRAINING` active la demande de terrain privé depuis le lobby. Valeur par défaut `true`. Le proxy partage la capacité de cette activité avec les tests administrateur.
+
+Les templates Fallen Kingdoms bêta publient `RESULT_MODE=BETA` pour identifier leurs futurs résultats. Les instances publiques utilisent `QUICK_PLAY` par défaut, et une partie avec hôte est enregistrée en `CUSTOM`.

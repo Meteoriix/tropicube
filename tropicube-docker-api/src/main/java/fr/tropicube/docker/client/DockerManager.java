@@ -443,6 +443,8 @@ public class DockerManager implements Closeable {
                 template.getEnvironmentVariables().get("GAME_MODE"));
         if (testOwner != null) {
             instance.setMode(InstanceMode.TEST);
+            instance.setTraining("sheepwars".equals(template.getId())
+                    && Boolean.parseBoolean(effectiveExtraEnv.get("SHEEPWARS_TRAINING")));
             instance.addWhitelistedPlayer(testOwner);
             instance.setMaxPlayers(1);
         } else if (customGame) {

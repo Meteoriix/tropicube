@@ -171,4 +171,10 @@ Release Velocity and the backends together. To enable tests on the network, set 
 
 ## Interactive test stack
 
-The launcher reuses the isolated Docker smoke-test model with a dedicated project, networks, and volumes. It generates independent secrets using `.env.example` as its starting point. Only Velocity's Java port is published on loopback. Paper and RCON ports stay inside Docker. Cleanup targets resources belonging to this project. [Playtest workflow](DEVELOPMENT.md#playtest-a-minigame-solo)
+The launcher reuses the isolated Docker smoke-test model with a dedicated project, networks, and volumes. It generates independent secrets using `.env.example` as its starting point. Velocity publishes its Java port on loopback. Bedrock TCP and UDP can be published on loopback with `--bedrock-port`. Paper and RCON ports stay inside Docker. Cleanup targets resources belonging to this project. [Playtest workflow](DEVELOPMENT.md#playtest-a-minigame-solo)
+
+## Diagnostic notifications and Bedrock playtests
+
+Set `TROPICUBE_ALERT_WEBHOOK` in the private systemd environment file or the private Windows settings to enable incident notifications. The HTTPS receiver should return 2xx for a JSON event with `id`, `incident_id`, `status`, `alert` and Unix timestamp `at`. Deduplicate retries by the `Idempotency-Key` header. Two observations at least thirty seconds apart open the incident. A clear observation closes it. Pending events and incident state are recorded privately. Run `python -B tools/ops/tropicube_ops.py diagnose --simulate-alerts` for a local preview.
+
+`playtest.py start --bedrock-port` publishes Bedrock on TCP and UDP at `127.0.0.1:19142` alongside Java. An explicit port can follow the option. Stop the playtest stack before changing the port.

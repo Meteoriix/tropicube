@@ -195,7 +195,9 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
         TropicubeCore core = (TropicubeCore) getServer().getPluginManager().getPlugin("TropicubeCore");
         if (core == null) return;
         String instanceId = System.getenv("INSTANCE_ID");
-        var networkResult = new NetworkGameResult(result.sessionId(), "fallenkingdoms", result.cause().name(),
+        String mode = Boolean.parseBoolean(System.getenv("IS_HOST")) ? "CUSTOM"
+                : System.getenv().getOrDefault("RESULT_MODE", "QUICK_PLAY");
+        var networkResult = new NetworkGameResult(result.sessionId(), "fallenkingdoms", mode, result.cause().name(),
                 result.winners().stream().map(Enum::name).collect(Collectors.toUnmodifiableSet()), result.endedAt(),
                 players.stream().map(player -> new NetworkGameResult.PlayerResult(player.playerId(),
                         result.winners().contains(player.kingdom()), result.cause() == EndCause.DRAW,
