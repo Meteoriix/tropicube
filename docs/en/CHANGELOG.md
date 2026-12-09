@@ -7,6 +7,7 @@ This document records functional, technical, and operational changes. Entries ar
 ### 2026-12-09
 
 - Save SheepWars kits and hotbar layouts and Fallen Kingdoms kits and kingdoms in selection order. Late reads preserve choices made during play.
+- Keep the last player in `/queue` when their transfer fails and prevent duplicate attempts during connection.
 - Fix the Windows Maven wrapper with a regular `.m2` directory and make command and identifier matching independent of the JVM locale.
 - Run the clan SQL tests in the CI integration stack and record smoke-test success only after Docker cleanup. CI also detects generated pages missing from Git.
 - Allow administrators to launch one solo test from the main network lobby after opt-in. Test results and minigame settings stay ephemeral.

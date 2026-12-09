@@ -7,6 +7,7 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 ### 2026-12-09
 
 - Préserve l’ordre des sauvegardes de kit et de barre SheepWars et des choix de kit et de royaume Fallen Kingdoms. Les lectures tardives respectent les choix faits en jeu.
+- Conserve le dernier joueur de `/queue` dans la file si son transfert échoue et empêche les tentatives en double pendant la connexion.
 - Corrige le wrapper Maven Windows avec un répertoire `.m2` ordinaire et rend les commandes et identifiants indépendants de la langue de la JVM.
 - Exécute les tests SQL des clans dans la pile d’intégration de la CI et enregistre la réussite du smoke test après le nettoyage Docker. La CI détecte aussi les nouvelles pages générées absentes de Git.
 - Permet aux administrateurs de lancer un test solo depuis le lobby du réseau après activation explicite. Les résultats et les réglages de mini-jeu restent éphémères.

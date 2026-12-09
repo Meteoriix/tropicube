@@ -1,135 +1,144 @@
 package fr.tropicube.velocity.managers;
 
+import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
-import org.jspecify.annotations.NonNull;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
 
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
-/**
- * Handles queues when a server is full.
- * VIP players have priority in the queue.
- */
+/** Transfers players waiting for an existing instance, with priority for eligible VIP players. */
 public class QueueManager {
-
     private final ProxyServer proxy;
-    private final TropiServerManager tropiServerManager;
-    private final VelocityLanguageManager lm;
-
-    private final Map<String, Queue<QueueEntry>> queues = new ConcurrentHashMap<>();
+    private final TropiServerManager serverManager;
+    private final VelocityLanguageManager language;
+    private final Map<String, InstanceQueue> queues = new HashMap<>();
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
-    private final AtomicLong sequence = new AtomicLong();
+    private long sequence;
+    private boolean stopped;
 
-    public QueueManager(ProxyServer proxy,
-                        TropiServerManager tropiServerManager,
-                        VelocityLanguageManager lm) {
+    public QueueManager(ProxyServer proxy, TropiServerManager serverManager, VelocityLanguageManager language) {
         this.proxy = proxy;
-        this.tropiServerManager = tropiServerManager;
-        this.lm = lm;
-        startQueueProcessor();
+        this.serverManager = serverManager;
+        this.language = language;
+        scheduler.scheduleWithFixedDelay(this::processQueues, 5, 5, TimeUnit.SECONDS);
     }
 
     public void addToQueue(Player player, String instanceId, boolean vip) {
-        Queue<QueueEntry> queue = queues.computeIfAbsent(instanceId, _ -> new PriorityBlockingQueue<>());
-        synchronized (queue) {
-            if (queue.stream().anyMatch(e -> e.uuid.equals(player.getUniqueId()))) {
-                player.sendMessage(lm.getComponent(player.getUniqueId(), "proxy.queue-already"));
-                return;
-            }
-            queue.add(new QueueEntry(player.getUniqueId(), vip, sequence.getAndIncrement()));
+        UUID playerId = player.getUniqueId();
+        int position;
+        synchronized (queues) {
+            if (stopped) return;
+            position = queues.computeIfAbsent(instanceId, ignored -> new InstanceQueue()).add(playerId, vip, sequence++);
         }
-        int position = getPosition(queue, player.getUniqueId());
-        String key = vip ? "proxy.queue-added-vip" : "proxy.queue-added";
-        player.sendMessage(lm.getComponent(player.getUniqueId(), key, position));
-    }
-
-    public void removeFromQueue(UUID playerUuid) {
-        queues.entrySet().removeIf(entry -> {
-            Queue<QueueEntry> queue = entry.getValue();
-            queue.removeIf(e -> e.uuid.equals(playerUuid));
-            return queue.isEmpty();
-        });
-    }
-
-    private int getPosition(Queue<QueueEntry> queue, UUID uuid) {
-        List<QueueEntry> ordered = new ArrayList<>(queue);
-        Collections.sort(ordered);
-        for (int i = 0; i < ordered.size(); i++) {
-            if (ordered.get(i).uuid.equals(uuid)) return i + 1;
+        if (position == 0) {
+            player.sendMessage(language.getComponent(playerId, "proxy.queue-already"));
+        } else {
+            String key = vip ? "proxy.queue-added-vip" : "proxy.queue-added";
+            player.sendMessage(language.getComponent(playerId, key, position));
         }
-        return -1;
     }
 
-    private void startQueueProcessor() {
-        scheduler.scheduleAtFixedRate(() -> queues.forEach((instanceId, queue) -> {
-            if (queue.isEmpty()) return;
-            var instanceOptional = tropiServerManager.getInstanceById(instanceId);
-            if (instanceOptional.isEmpty()) {
-                queues.remove(instanceId, queue);
-                queue.forEach(entry -> proxy.getPlayer(entry.uuid).ifPresent(player ->
-                        player.sendMessage(lm.getComponent(player.getUniqueId(), "proxy.queue-server-unavailable"))));
-                queue.clear();
-                return;
+    public void removeFromQueue(UUID playerId) {
+        synchronized (queues) {
+            queues.values().removeIf(queue -> {
+                queue.remove(playerId);
+                return queue.isEmpty();
+            });
+        }
+    }
+
+    private void processQueues() {
+        List<String> instanceIds;
+        synchronized (queues) {
+            instanceIds = List.copyOf(queues.keySet());
+        }
+        instanceIds.forEach(this::process);
+    }
+
+    private void process(String instanceId) {
+        var instance = serverManager.getInstanceById(instanceId).orElse(null);
+        if (instance == null) {
+            InstanceQueue removed;
+            synchronized (queues) {
+                removed = queues.remove(instanceId);
             }
-            var instance = instanceOptional.orElseThrow();
-            if (instance.isJoinable()) {
-                    var target = proxy.getServer(instance.getServerName());
-                    if (target.isEmpty()) return;
-                    var targetServer = target.orElseThrow();
-                    QueueEntry entry;
-                    synchronized (queue) {
-                        entry = queue.poll();
+            if (removed != null) {
+                removed.waitingInOrder().forEach(entry -> proxy.getPlayer(entry.playerId()).ifPresent(player ->
+                        player.sendMessage(language.getComponent(entry.playerId(), "proxy.queue-server-unavailable"))));
+            }
+            return;
+        }
+        if (!instance.isJoinable()) return;
+        proxy.getServer(instance.getServerName()).ifPresent(server -> transferNext(instanceId, server));
+    }
+
+    private void transferNext(String instanceId, RegisteredServer server) {
+        InstanceQueue.Entry entry;
+        List<InstanceQueue.Entry> waiting;
+        synchronized (queues) {
+            InstanceQueue queue = queues.get(instanceId);
+            if (queue == null) return;
+            entry = queue.beginTransfer();
+            if (entry == null) return;
+            waiting = queue.waitingInOrder();
+        }
+
+        UUID playerId = entry.playerId();
+        var player = proxy.getPlayer(playerId).orElse(null);
+        if (player == null) {
+            complete(instanceId, entry, false);
+        } else {
+            connect(player, server).whenComplete((result, failure) -> {
+                if (failure == null && result != null && result.isSuccessful()) {
+                    if (complete(instanceId, entry, false) != InstanceQueue.Completion.IGNORED
+                            && proxy.getPlayer(playerId).orElse(null) == player) {
+                        player.sendMessage(language.getComponent(playerId, "proxy.queue-turn", server.getServerInfo().getName()));
                     }
-                    if (entry == null) return;
-                    proxy.getPlayer(entry.uuid).ifPresent(player ->
-                            player.createConnectionRequest(targetServer).connect().whenComplete((result, error) -> {
-                                if (error != null || result == null || !result.isSuccessful()) {
-                                    if (proxy.getPlayer(entry.uuid).isPresent()) {
-                                        queue.offer(entry);
-                                        player.sendMessage(lm.getComponent(player.getUniqueId(),
-                                                "proxy.queue-transfer-failed"));
-                                    }
-                                    return;
-                                }
-                                player.sendMessage(lm.getComponent(player.getUniqueId(),
-                                        "proxy.queue-turn", instance.getServerName()));
-                            }));
-                    List<QueueEntry> ordered = new ArrayList<>(queue);
-                    Collections.sort(ordered);
-                    for (int i = 0; i < ordered.size(); i++) {
-                        int position = i + 1;
-                        QueueEntry queued = ordered.get(i);
-                        proxy.getPlayer(queued.uuid).ifPresent(p -> p.sendMessage(
-                                lm.getComponent(p.getUniqueId(), "proxy.queue-position", position)));
-                    }
-                    if (queue.isEmpty()) queues.remove(instanceId, queue);
+                } else if (complete(instanceId, entry, proxy.getPlayer(playerId).orElse(null) == player)
+                        == InstanceQueue.Completion.REQUEUED) {
+                    player.sendMessage(language.getComponent(playerId, "proxy.queue-transfer-failed"));
                 }
-        }), 5, 5, TimeUnit.SECONDS);
+            });
+        }
+        for (int i = 0; i < waiting.size(); i++) {
+            UUID queuedId = waiting.get(i).playerId();
+            int position = i + 1;
+            proxy.getPlayer(queuedId).ifPresent(queued ->
+                    queued.sendMessage(language.getComponent(queuedId, "proxy.queue-position", position)));
+        }
+    }
+
+    private static CompletableFuture<ConnectionRequestBuilder.Result> connect(Player player, RegisteredServer server) {
+        try {
+            return player.createConnectionRequest(server).connect();
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    private InstanceQueue.Completion complete(String instanceId, InstanceQueue.Entry entry, boolean retry) {
+        synchronized (queues) {
+            InstanceQueue queue = queues.get(instanceId);
+            if (queue == null) return InstanceQueue.Completion.IGNORED;
+            InstanceQueue.Completion result = queue.completeTransfer(entry, retry);
+            if (queue.isEmpty()) queues.remove(instanceId);
+            return result;
+        }
     }
 
     public void shutdown() {
-        queues.clear();
+        synchronized (queues) {
+            stopped = true;
+            queues.clear();
+        }
         scheduler.shutdownNow();
-    }
-
-    private static class QueueEntry implements Comparable<QueueEntry> {
-        final UUID uuid;
-        final boolean vip;
-        final long sequence;
-
-        QueueEntry(UUID uuid, boolean vip, long sequence) {
-            this.uuid = uuid;
-            this.vip = vip;
-            this.sequence = sequence;
-        }
-
-        @Override
-        public int compareTo(@NonNull QueueEntry other) {
-            if (this.vip && !other.vip) return -1;
-            if (!this.vip && other.vip) return 1;
-            return Long.compare(this.sequence, other.sequence);
-        }
     }
 }
