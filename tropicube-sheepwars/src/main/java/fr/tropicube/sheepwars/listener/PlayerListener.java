@@ -39,12 +39,15 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.util.Vector;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
 
 /** Applies SheepWars connection, combat, death and interaction rules. */
 public class PlayerListener implements Listener {
@@ -63,23 +66,35 @@ public class PlayerListener implements Listener {
         event.joinMessage(null);
         plugin.getCorePlugin().getNetworkProgressionService().suppressDisplay(player);
 
-        plugin.getPlayerDataManager().loadPlayer(player)
-                .thenCompose(ignored -> java.util.concurrent.CompletableFuture.allOf(
-                        plugin.getPlayerDataManager().loadLayout(player.getUniqueId()),
-                        plugin.getProgressionService().loadMasteries(player.getUniqueId()))).thenRun(() ->
-            plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (!player.isOnline()) return;
-                if (!plugin.getGameManager().getGameMaps().isEmpty() && plugin.getGameManager().canJoin()) {
-                    plugin.getGameManager().addPlayer(player);
-                } else if (plugin.getGameManager().getGameMaps().isEmpty() && player.hasPermission("sheepwars.admin")) {
-                    plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                        if (!player.isOnline()) return;
+        UUID playerId = player.getUniqueId();
+        CompletableFuture.allOf(plugin.getPlayerDataManager().loadPlayer(player),
+                plugin.getProgressionService().loadMasteries(playerId)).whenComplete((ignored, failure) -> {
+            if (failure != null && plugin.isEnabled()) {
+                plugin.getLogger().log(Level.WARNING, "Chargement de la maîtrise SheepWars impossible pour " + playerId, failure);
+            }
+            try {
+                plugin.getServer().getScheduler().runTask(plugin, () -> finishJoin(playerId, player));
+            } catch (IllegalPluginAccessException ignoredShutdown) {
+                // Paper disabled the plugin before the SQL reads finished.
+            }
+        });
+        plugin.getProgressionService().loadSummaryVisibility(playerId);
+    }
+
+    private void finishJoin(UUID playerId, Player player) {
+        if (plugin.getServer().getPlayer(playerId) != player) return;
+        var game = plugin.getGameManager();
+        if (game.getGameMaps().isEmpty()) {
+            if (player.hasPermission("sheepwars.admin")) {
+                plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                    if (plugin.getServer().getPlayer(playerId) == player) {
                         player.sendMessage(LangHelper.component(player, "sw.arena-not-configured-msg"));
-                    }, 20L);
-                }
-            })
-        );
-        plugin.getProgressionService().loadSummaryVisibility(player.getUniqueId());
+                    }
+                }, 20L);
+            }
+        } else if (game.canJoin()) {
+            game.addPlayer(player);
+        }
     }
 
     /** Halves the natural health regeneration of players in-game only. */

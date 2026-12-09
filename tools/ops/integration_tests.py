@@ -76,7 +76,7 @@ def main():
             check=True, cwd=ROOT, timeout=30)
         env["TROPICUBE_TEST_REDIS_PORT"] = port("redis", "6379")
         wrapper = [str(ROOT / "mvnw.cmd")] if os.name == "nt" else ["bash", str(ROOT / "mvnw")]
-        result = subprocess.run([*wrapper, "--batch-mode", "--no-transfer-progress", "-pl", "tropicube-core", "-am",
+        result = subprocess.run([*wrapper, "--batch-mode", "--no-transfer-progress", "-pl", "tropicube-fallenkingdoms", "-am",
                                "-Dtest=*IntegrationTest,ClanSqlTest", "-Dsurefire.failIfNoSpecifiedTests=false", "test"], cwd=ROOT, env=env).returncode
         if result: return result
         # Exercise the production lock helper with the isolated service, never the live containers.

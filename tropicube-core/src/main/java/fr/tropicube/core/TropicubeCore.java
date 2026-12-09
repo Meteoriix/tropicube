@@ -11,6 +11,7 @@ import fr.tropicube.core.managers.PlayerDataManager;
 import fr.tropicube.core.managers.PermissionManager;
 import fr.tropicube.core.listeners.NickApplyManager;
 import fr.tropicube.core.util.ConfigUpdater;
+import fr.tropicube.core.util.BackendIo;
 import fr.tropicube.docker.client.RedisManager;
 import fr.tropicube.core.social.FriendshipRepository;
 import fr.tropicube.core.social.SocialService;
@@ -30,11 +31,16 @@ import org.bukkit.GameRules;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Main class of the Tropicube Core plugin.
@@ -52,6 +58,7 @@ public class TropicubeCore extends JavaPlugin {
     private io.papermc.paper.threadedregions.scheduler.ScheduledTask healthTelemetryTask;
     private final java.util.concurrent.CompletableFuture<Void> ready = new java.util.concurrent.CompletableFuture<>();
     private java.util.concurrent.CompletableFuture<Void> bootstrap;
+    private final List<CompletableFuture<Void>> backendDrains = new ArrayList<>();
     private final java.util.concurrent.ExecutorService lifecycleExecutor = java.util.concurrent.Executors.newThreadPerTaskExecutor(
             Thread.ofPlatform().daemon(false).name("tropicube-lifecycle-", 0).factory());
 
@@ -191,7 +198,8 @@ public class TropicubeCore extends JavaPlugin {
         // Non-daemon worker keeps the JVM alive for the bounded database drain, without blocking Paper.
         java.util.concurrent.CompletableFuture<Void> initialization = bootstrap == null
                 ? java.util.concurrent.CompletableFuture.completedFuture(null) : bootstrap;
-        initialization.handleAsync((ignored, failure) -> {
+        CompletableFuture<Void> drains = CompletableFuture.allOf(backendDrains.toArray(CompletableFuture<?>[]::new));
+        CompletableFuture.allOf(initialization, drains).handleAsync((ignored, failure) -> {
             try {
                 if (playerDataManager != null) databaseManager.supplyAsync(() -> { playerDataManager.saveAll(); return null; })
                         .exceptionally(error -> { getLogger().log(Level.SEVERE, "Final player save failed", error); return null; });
@@ -231,6 +239,17 @@ public class TropicubeCore extends JavaPlugin {
 
     /** Closes admission immediately when the specialized plugin stops independently of Core. */
     public void backendStopped() { backendReady = false; }
+
+    /** Called on Paper during dependent plugin shutdown, before Core closes its database pool. */
+    public void finishBackendIo(BackendIo io, Duration timeout, Logger logger) {
+        backendDrains.removeIf(CompletableFuture::isDone);
+        backendDrains.add(CompletableFuture.runAsync(() -> {
+            if (!io.drain(timeout)) logger.warning("Certaines opérations du backend n'ont pas terminé à l'arrêt.");
+        }, lifecycleExecutor).exceptionally(failure -> {
+            logger.log(Level.WARNING, "Arrêt des opérations du backend impossible", failure);
+            return null;
+        }));
+    }
 
     private void failStartup(JavaPlugin owner, Throwable failure) {
         backendReady = false;

@@ -215,6 +215,8 @@ Pour un nouveau mini-jeu, consulter également `AGENTS.md` à la racine. Il cont
 
 ## Validation de fiabilité et dépendances d'infrastructure
 
+La suite MySQL jetable vérifie aussi que les choix successifs de kit et de royaume Fallen Kingdoms conservent le dernier choix dans chacun des deux champs.
+
 Le contrôle du site rejette aussi les pages générées absentes de l’index Git. Le job Linux exécute les tests Python d'exploitation et `python tools/ops/integration_tests.py`. Ce script crée un projet Compose unique avec ports loopback éphémères et volumes temporaires, teste les migrations réelles MySQL, le verrou de sauvegarde, Redis et ses abonnements, puis supprime uniquement ce projet. Les tests d'intégration JUnit sont explicitement activés par `TROPICUBE_TEST_MYSQL_URL` / `TROPICUBE_TEST_REDIS_PORT` ; ils ne ciblent jamais les services de production. Le scénario SQL des clans utilise un schéma séparé et `TROPICUBE_CLAN_TEST_URL` dans le même projet jetable.
 
 Le job `Native Windows validation` utilise le wrapper `.cmd`, Java 25, les tests Python et le parseur PowerShell. Le job Ubuntu reste responsable de Docker Engine et des scripts Bash. Dependabot suit maintenant Dockerfiles, Compose et les dépendances Maven/npm de l'éditeur de langues. Aucune fusion ni mise à jour majeure automatique : vérifier les notes officielles, les empreintes et la compatibilité du lot avant activation. Ne pas avancer le build Paper 26.3 épinglé ni la branche MySQL par déduction d'une suggestion de Dependabot.

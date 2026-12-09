@@ -11,6 +11,7 @@ import fr.tropicube.fallenkingdoms.listener.PlayerIdentityListener;
 import fr.tropicube.fallenkingdoms.listener.WorldBalanceListener;
 import fr.tropicube.fallenkingdoms.listener.LootChestListener;
 import fr.tropicube.fallenkingdoms.map.MapCatalog;
+import fr.tropicube.fallenkingdoms.persistence.FallenKingdomsPreferenceService;
 import fr.tropicube.core.TropicubeCore;
 import fr.tropicube.language.PlaceholderValues;
 import org.bukkit.command.Command;
@@ -47,6 +48,8 @@ import org.bukkit.plugin.ServicePriority;
 public final class TropicubeFallenKingdoms extends JavaPlugin {
     private final GameStateMachine stateMachine = new GameStateMachine();
     private BackendIo io;
+    private BackendIo preferenceIo;
+    private FallenKingdomsPreferenceService preferences;
     private FallenKingdomsSettings settings;
     private GameSession session;
     private GameListener gameListener;
@@ -66,10 +69,12 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
             if (Files.exists(sessionMarker())) {
                 throw new IllegalArgumentException("ce volume contient une ancienne session; recréez l'instance");
             }
-        }, this::finishStartup);
+        }, () -> finishStartup(core));
     }
-    private void finishStartup() {
+    private void finishStartup(TropicubeCore core) {
         try {
+            preferenceIo = new BackendIo(this);
+            preferences = new FallenKingdomsPreferenceService(core.getDatabaseManager(), preferenceIo);
             menuTemplates = new MenuTemplateRegistry(this);
             getServer().getServicesManager().register(UiReloadParticipant.class, menuTemplates, this,
                     ServicePriority.Normal);
@@ -89,7 +94,7 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
         MapCatalog maps = MapCatalog.load(config);
         String selectedMap = System.getenv("MAP_ID");
         if (selectedMap == null || selectedMap.isBlank()) selectedMap = config.getString("game.default-map", "");
-        GameSession loadedSession = new GameSession(this, stateMachine, maps, selectedMap, loadedSettings,config);
+        GameSession loadedSession = new GameSession(this, stateMachine, maps, selectedMap, loadedSettings, config, preferences);
         if (gameListener != null) HandlerList.unregisterAll(gameListener);
         if (protectionListener != null) HandlerList.unregisterAll(protectionListener);
         if (lobbyMenuListener != null) { HandlerList.unregisterAll(lobbyMenuListener); lobbyMenuListener.unregister(); }
@@ -130,7 +135,10 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
         if (io != null) io.close();
         if (getServer().getPluginManager().getPlugin("TropicubeCore") instanceof TropicubeCore core) {
             if(languageChangeHandler!=null)core.getRedisManager().unsubscribeFromPlayerEvents(languageChangeHandler);
+            if (preferenceIo != null) core.finishBackendIo(preferenceIo, java.time.Duration.ofSeconds(5), getLogger());
             core.backendStopped();
+        } else if (preferenceIo != null) {
+            preferenceIo.close();
         }
     }
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {

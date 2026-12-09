@@ -113,7 +113,9 @@ public class EconomyManager {
     }
 
     public CompletableFuture<Double> getBalanceAsync(UUID uuid) {
-        return CompletableFuture.supplyAsync(() -> getBalance(uuid));
+        Double localBalance = balanceCache.get(uuid);
+        return localBalance == null ? db.supplyAsync(() -> getBalance(uuid))
+                : CompletableFuture.completedFuture(localBalance);
     }
 
     // ===== Operations =====

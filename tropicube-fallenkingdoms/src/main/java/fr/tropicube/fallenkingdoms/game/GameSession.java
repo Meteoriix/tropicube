@@ -92,6 +92,7 @@ public final class GameSession {
     private final Map<UUID, Long> lootDepositWarnings = new HashMap<>();
     private BukkitTask countdownTask;
     private boolean lockingWorld;
+    private boolean closed;
     private int countdownRemaining;
     private long startedAt;
     private GameResult result;
@@ -99,7 +100,8 @@ public final class GameSession {
     private int lastProcessedDay = 1;
 
     public GameSession(TropicubeFallenKingdoms plugin, GameStateMachine state, MapCatalog maps, String defaultMap,
-                       FallenKingdomsSettings settings,FileConfiguration config) {
+                       FallenKingdomsSettings settings, FileConfiguration config,
+                       FallenKingdomsPreferenceService preferences) {
         this.plugin = plugin;
         this.state = state;
         this.settings = settings;
@@ -109,7 +111,7 @@ public final class GameSession {
         this.kits = KitCatalog.load(config);
         this.ruins = new RuinService(plugin, tasks, settings);
         TropicubeCore core = (TropicubeCore) Bukkit.getPluginManager().getPlugin("TropicubeCore");
-        this.preferences = new FallenKingdomsPreferenceService(Objects.requireNonNull(core).getDatabaseManager());
+        this.preferences = preferences;
         this.convoy = new SupplyConvoy(ConvoySettings.load(config), core.getLanguageManager(), players);
         this.hud = new FallenKingdomsHud(plugin, this);
         this.lootChests = new LootChestService(plugin, LootTables.load(config), sessionId);
@@ -447,12 +449,7 @@ public final class GameSession {
             prepareWaitingPlayer(player);
             player.teleport(map.lobby().in(world()));
             if (state.state() == GameState.WAITING && settings.autoStart() && validRosterSize()) startCountdown();
-            preferences.load(player.getUniqueId()).whenComplete((loaded, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
-                if (failure != null || loaded == null || (state.state() != GameState.WAITING && state.state() != GameState.COUNTDOWN)) return;
-                if (loaded.kitId() != null && kits.definitions().containsKey(loaded.kitId())) kitPreferences.put(player.getUniqueId(), loaded.kitId());
-                if (loaded.kingdom() != null && map.bases().containsKey(loaded.kingdom())) kingdomPreferences.put(player.getUniqueId(), loaded.kingdom());
-                plugin.refreshWaitingRoom(player);
-            }));
+            loadPreference(player);
             return;
         }
         PlayerSession runtime = players.get(player.getUniqueId());
@@ -668,6 +665,7 @@ public final class GameSession {
     }
 
     public void shutdown() {
+        closed = true;
         tasks.cancelAll();
         convoy.clear();
         clearAlliedGlowing();
@@ -693,11 +691,15 @@ public final class GameSession {
     public Set<KingdomId> availableKingdoms() { return map.bases().keySet(); }
     public boolean chooseKit(UUID playerId, String kitId) {
         if ((state.state() != GameState.WAITING && state.state() != GameState.COUNTDOWN) || !kits.definitions().containsKey(kitId)) return false;
-        kitPreferences.put(playerId, kitId); persistPreference(playerId); return true;
+        kitPreferences.put(playerId, kitId);
+        persistPreference(playerId, new FallenKingdomsPreferenceService.Preference(kitId, null));
+        return true;
     }
     public boolean chooseKingdom(UUID playerId, KingdomId kingdom) {
         if ((state.state() != GameState.WAITING && state.state() != GameState.COUNTDOWN) || !map.bases().containsKey(kingdom)) return false;
-        kingdomPreferences.put(playerId, kingdom); persistPreference(playerId); return true;
+        kingdomPreferences.put(playerId, kingdom);
+        persistPreference(playerId, new FallenKingdomsPreferenceService.Preference(null, kingdom));
+        return true;
     }
     public boolean chooseMap(UUID playerId, String mapId) {
         if (state.state() != GameState.WAITING && state.state() != GameState.COUNTDOWN) return false;
@@ -956,10 +958,34 @@ public final class GameSession {
                 core.getLanguageManager().getComponent(player.getUniqueId(), "fk.phase-change-subtitle"),
                 Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(2), Duration.ofMillis(500))));
     }
-    private void persistPreference(UUID playerId) {
+    private void loadPreference(Player player) {
+        UUID playerId = player.getUniqueId();
+        preferences.load(playerId).whenComplete((loaded, failure) -> {
+            if (failure != null) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Lecture des préférences FK impossible pour " + playerId, failure);
+                return;
+            }
+            try {
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (closed || Bukkit.getPlayer(playerId) != player
+                            || (state.state() != GameState.WAITING && state.state() != GameState.COUNTDOWN)) return;
+                    if (loaded.kitId() != null && kits.definitions().containsKey(loaded.kitId())) {
+                        kitPreferences.putIfAbsent(playerId, loaded.kitId());
+                    }
+                    if (loaded.kingdom() != null && map.bases().containsKey(loaded.kingdom())) {
+                        kingdomPreferences.putIfAbsent(playerId, loaded.kingdom());
+                    }
+                    plugin.refreshWaitingRoom(player);
+                });
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignoredShutdown) {
+                // Paper disabled the plugin before the SQL read finished.
+            }
+        });
+    }
+
+    private void persistPreference(UUID playerId, FallenKingdomsPreferenceService.Preference change) {
         if (plugin.isSoloTest()) return;
-        preferences.save(playerId, new FallenKingdomsPreferenceService.Preference(
-                kitPreferences.get(playerId), kingdomPreferences.get(playerId))).exceptionally(failure -> {
+        preferences.save(playerId, change).exceptionally(failure -> {
             plugin.getLogger().log(java.util.logging.Level.WARNING, "Préférence FK non persistée pour " + playerId, failure); return null;
         });
     }

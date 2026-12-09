@@ -131,6 +131,8 @@ Grade purchases lock the profile and economy rows in one MySQL transaction, reva
 
 ## Persistence
 
+Each SheepWars or Fallen Kingdoms instance loads and saves game preferences in order outside the Paper thread, with up to 256 queued operations. Choices made during a session take precedence over a late read. Fallen Kingdoms updates only the field that changed, kit or kingdom. At shutdown, Core allows accepted operations up to five seconds to finish before closing the MySQL pool.
+
 Network level `n` begins at `100 × (n-1)²` XP. Core loads it on join and displays it in the experience bar; the gauge shows progress toward the next level and refreshes after every XP gain or mission reward. Personal rotations use the `Europe/Paris` day and ISO week, with five daily and three weekly slots. Players receive two daily rerolls, plus two through `tropicube.missions.reroll.bonus`. Claiming completion, currency, transaction history, and XP is one SQL transaction.
 
 Clans persist independently from matches. Owner, officer, and member roles gate mutations; member/officer limits are checked server-side. Every network-XP gain from a match or mission triggers an asynchronous, per-member capped clan contribution and advances the contribution challenge. Ranked matches separately advance their challenge and aggregate seasonal score. A daily job transfers ownership after 30 inactive days to the oldest-joined active member and audits the transition.
