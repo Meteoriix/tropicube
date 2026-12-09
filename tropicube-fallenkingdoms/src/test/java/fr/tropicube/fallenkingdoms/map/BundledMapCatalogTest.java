@@ -1,6 +1,8 @@
 package fr.tropicube.fallenkingdoms.map;
 
 import fr.tropicube.fallenkingdoms.game.KitCatalog;
+import fr.tropicube.fallenkingdoms.game.GameState;
+import fr.tropicube.fallenkingdoms.config.ConvoySettings;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import java.io.InputStreamReader;
@@ -9,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BundledMapCatalogTest {
@@ -29,6 +33,23 @@ class BundledMapCatalogTest {
             assertEquals(6, KitCatalog.load(config).definitions().get("alchemist").items().size());
             assertEquals(9,KitCatalog.load(config).definitions().get("enchanter").items().size());
             assertTrue(config.getBoolean("game.auto-start"));
+        }
+    }
+
+    @Test void convoySitesUseExistingLootLandmarksAndThePilotIsDisabledByDefault() throws Exception {
+        try (var input = getClass().getResourceAsStream("/config.yml")) {
+            var config = YamlConfiguration.loadConfiguration(new InputStreamReader(input, StandardCharsets.UTF_8));
+            var map = MapCatalog.load(config).select("cactus");
+            assertEquals("coffre-10", map.convoySite(GameState.PVP).id());
+            assertEquals("coffre-3", map.convoySite(GameState.ASSAULT).id());
+            assertNull(map.convoySite(GameState.SUDDEN_DEATH));
+            assertEquals(new ConvoySettings(false, 60, 2), ConvoySettings.load(config));
+            config.set("locations.maps.cactus.convoy-sites.pvp", "unknown");
+            assertThrows(IllegalArgumentException.class, () -> MapCatalog.load(config));
+            config.set("locations.maps.cactus.convoy-sites", null);
+            assertNull(MapCatalog.load(config).select("cactus").convoySite(GameState.PVP));
+            config.set("experimental.convoy.reward-tnt", 0);
+            assertThrows(IllegalArgumentException.class, () -> ConvoySettings.load(config));
         }
     }
 
@@ -56,7 +77,9 @@ class BundledMapCatalogTest {
                 "drops.flint-base-chance", "drops.creeper-gunpowder-multiplier",
                 "protections.enemy-base-barrier.render-interval-ticks", "locations.lobby.x",
                 "locations.lobby.y", "locations.lobby.z", "progressive-loot.rolls-per-chest",
-                "locations.maps.cactus.loot-chests.coffre-10.x")) {
+                "locations.maps.cactus.loot-chests.coffre-10.x",
+                "locations.maps.cactus.convoy-sites.pvp", "locations.maps.cactus.convoy-sites.assault",
+                "experimental.convoy.enabled", "experimental.convoy.duration-seconds", "experimental.convoy.reward-tnt")) {
             assertEquals(embedded.get(path), deployed.get(path), path);
         }
         assertEquals(embedded.getStringList("locations.maps.cactus.layouts.2"),

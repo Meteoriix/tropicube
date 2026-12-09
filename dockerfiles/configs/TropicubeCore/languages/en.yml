@@ -112,6 +112,11 @@ commands:
 
 # SheepWars
 sw:
+  sheep-pass-guide: "<yellow>Crouch and use the sheep on a nearby teammate to pass it."
+  sheep-pass-cooldown: "<yellow>Pass available in {seconds} s."
+  sheep-pass-full: "<yellow>Your teammate cannot carry another sheep."
+  sheep-pass-sent: "<green>You passed a sheep to your teammate."
+  sheep-pass-received: "<green>You received a sheep from a teammate."
   catalog-class-none-name: "None"
   catalog-class-none-description: "Play without a class bonus"
   catalog-class-dps-name: "DPS"
@@ -1256,6 +1261,13 @@ cosmetics:
   name-crystal: "<aqua>Crystal"
   name-tropical: "<aqua>Tropical melody"
 fk:
+  convoy-open: "<tc><gold>A crate is available at {x}, {y}, {z}. Interact with it and bring it to your base. Sparks mark the carrier."
+  convoy-dropped: "<tc><yellow>The crate was dropped at {x}, {y}, {z}."
+  convoy-picked-up: "<tc><aqua>Bring the crate back to your base within {seconds} s."
+  convoy-carrying: "<gold>Deliver the crate · {seconds} s"
+  convoy-inventory-full: "<yellow>Make room for TNT · {seconds} s"
+  convoy-delivered: "<tc><green>Crate delivered. You received {amount} TNT."
+  convoy-expired: "<tc><gray>The crate has expired."
   title-result-win: "<gold>★ Victory"
   title-result-draw: "<yellow>Draw"
   title-result-abort: "<red>Match canceled"

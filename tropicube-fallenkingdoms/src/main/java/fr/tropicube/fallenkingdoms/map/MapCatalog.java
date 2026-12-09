@@ -1,5 +1,6 @@
 package fr.tropicube.fallenkingdoms.map;
 
+import fr.tropicube.fallenkingdoms.game.GameState;
 import fr.tropicube.fallenkingdoms.game.KingdomId;
 import fr.tropicube.fallenkingdoms.loot.LootChestDefinition;
 import org.bukkit.configuration.ConfigurationSection;
@@ -35,8 +36,17 @@ public final class MapCatalog {
             for (String chestId : lootRoot.getKeys(false)) {
                 lootChests.add(new LootChestDefinition(chestId, position(requiredSection(lootRoot, chestId))));
             }
+            Map<GameState, String> convoySites = Map.of();
+            if (map.contains("convoy-sites")) {
+                var sites = requiredSection(map, "convoy-sites");
+                if (!sites.getKeys(false).equals(Set.of("pvp", "assault"))) {
+                    throw new IllegalArgumentException(sites.getCurrentPath() + ": attend pvp et assault");
+                }
+                convoySites = Map.of(GameState.PVP, required(sites, "pvp"), GameState.ASSAULT, required(sites, "assault"));
+            }
             MapDefinition definition = new MapDefinition(id, required(map, "display-name-key"), world, lobby, spectator, playable,
-                    borderCenter.getDouble("x"), borderCenter.getDouble("z"), border.getDouble("initial-size"), layouts, bases, lootChests);
+                    borderCenter.getDouble("x"), borderCenter.getDouble("z"), border.getDouble("initial-size"), layouts, bases,
+                    lootChests, convoySites);
             result.put(id, definition);
         }
         if (result.isEmpty()) throw new IllegalArgumentException("locations.maps: aucune carte activée");

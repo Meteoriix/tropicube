@@ -119,6 +119,11 @@ commands:
 
 # SheepWars
 sw:
+  sheep-pass-guide: "<yellow>Accroupis-toi et utilise le mouton sur un allié proche pour le lui passer."
+  sheep-pass-cooldown: "<yellow>Passe disponible dans {seconds} s."
+  sheep-pass-full: "<yellow>Ton allié ne peut plus porter de mouton."
+  sheep-pass-sent: "<green>Mouton passé à ton allié."
+  sheep-pass-received: "<green>Tu as reçu un mouton d’un allié."
   catalog-class-none-name: "Aucune"
   catalog-class-none-description: "Jouez sans bonus de classe"
   catalog-class-dps-name: "DPS"
@@ -1264,6 +1269,13 @@ cosmetics:
   name-crystal: "<aqua>Cristal"
   name-tropical: "<aqua>Mélodie tropicale"
 fk:
+  convoy-open: "<tc><gold>Une caisse est disponible en {x}, {y}, {z}. Interagis avec elle et rapporte-la à ta base. Des étincelles signalent le porteur."
+  convoy-dropped: "<tc><yellow>La caisse a été lâchée en {x}, {y}, {z}."
+  convoy-picked-up: "<tc><aqua>Rapporte la caisse à ta base dans les {seconds} s restantes."
+  convoy-carrying: "<gold>Caisse à livrer · {seconds} s"
+  convoy-inventory-full: "<yellow>Fais de la place pour la TNT · {seconds} s"
+  convoy-delivered: "<tc><green>Caisse livrée. Tu as reçu {amount} TNT."
+  convoy-expired: "<tc><gray>La caisse a expiré."
   title-result-win: "<gold>★ Victoire"
   title-result-draw: "<yellow>Égalité"
   title-result-abort: "<red>Partie annulée"

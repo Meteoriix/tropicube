@@ -112,6 +112,11 @@ commands:
 
 # SheepWars
 sw:
+  sheep-pass-guide: "<yellow>Schleiche und benutze das Schaf auf einen nahen Mitspieler, um es ihm zu geben."
+  sheep-pass-cooldown: "<yellow>Weitergabe in {seconds} s verfügbar."
+  sheep-pass-full: "<yellow>Dein Mitspieler kann kein weiteres Schaf tragen."
+  sheep-pass-sent: "<green>Du hast deinem Mitspieler ein Schaf gegeben."
+  sheep-pass-received: "<green>Du hast ein Schaf von einem Mitspieler erhalten."
   catalog-class-none-name: "Keine"
   catalog-class-none-description: "Spiele ohne Klassenbonus"
   catalog-class-dps-name: "DPS"
@@ -1246,6 +1251,13 @@ cosmetics:
   name-crystal: "<aqua>Kristall"
   name-tropical: "<aqua>Tropische Melodie"
 fk:
+  convoy-open: "<tc><gold>Bei {x}, {y}, {z} steht eine Kiste. Interagiere mit ihr und bringe sie zu deiner Basis. Funken zeigen den Träger an."
+  convoy-dropped: "<tc><yellow>Die Kiste wurde bei {x}, {y}, {z} fallen gelassen."
+  convoy-picked-up: "<tc><aqua>Bringe die Kiste innerhalb von {seconds} s zu deiner Basis."
+  convoy-carrying: "<gold>Kiste abliefern · {seconds} s"
+  convoy-inventory-full: "<yellow>Mach Platz für TNT · {seconds} s"
+  convoy-delivered: "<tc><green>Kiste abgeliefert. Du hast {amount} TNT erhalten."
+  convoy-expired: "<tc><gray>Die Zeit für die Kiste ist abgelaufen."
   title-result-win: "<gold>★ Sieg"
   title-result-draw: "<yellow>Unentschieden"
   title-result-abort: "<red>Partie abgebrochen"

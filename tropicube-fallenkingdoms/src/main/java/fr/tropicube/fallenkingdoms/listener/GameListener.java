@@ -4,6 +4,7 @@ import fr.tropicube.fallenkingdoms.game.GameSession;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -13,10 +14,14 @@ import org.bukkit.entity.Projectile;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.entity.PotionSplashEvent;
 import org.bukkit.event.entity.AreaEffectCloudApplyEvent;
 import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.Material;
+import org.bukkit.inventory.EquipmentSlot;
 
 /** Thin Paper listener delegating game rules to the session. */
 public final class GameListener implements Listener {
@@ -27,6 +32,19 @@ public final class GameListener implements Listener {
     @EventHandler public void join(PlayerJoinEvent event) { session.join(event.getPlayer()); }
     @EventHandler public void quit(PlayerQuitEvent event) { session.quit(event.getPlayer()); }
     @EventHandler public void respawn(PlayerRespawnEvent event) { session.respawn(event.getPlayer()); }
+    @EventHandler public void convoyClick(PlayerInteractEntityEvent event) { interactWithConvoy(event); }
+    @EventHandler public void convoyPreciseClick(PlayerInteractAtEntityEvent event) { interactWithConvoy(event); }
+    @EventHandler public void convoyEquipment(PlayerArmorStandManipulateEvent event) { interactWithConvoy(event); }
+    @EventHandler public void convoyDamage(EntityDamageEvent event) {
+        if (session.isConvoyCrate(event.getEntity())) event.setCancelled(true);
+    }
+
+    private void interactWithConvoy(PlayerInteractEntityEvent event) {
+        if (!session.isConvoyCrate(event.getRightClicked())) return;
+        event.setCancelled(true);
+        if (event.getHand() == EquipmentSlot.HAND) session.claimConvoy(event.getPlayer(), event.getRightClicked());
+    }
+
     @EventHandler public void playerDamage(EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof Player victim)) return;
         if (session.legacyCombat() && event.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK) {

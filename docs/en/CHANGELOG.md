@@ -6,6 +6,7 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-12-09
 
+- Add experimental sheep passing in custom SheepWars matches and a Fallen Kingdoms supply convoy on Cactus. Both settings are disabled by default.
 - Find JDK 25 on `PATH` during Windows deployment when `JAVA_HOME` is missing or invalid.
 
 ### 2026-12-02

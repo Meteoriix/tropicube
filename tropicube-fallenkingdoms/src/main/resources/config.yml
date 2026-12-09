@@ -11,6 +11,11 @@ phases:
   assault-at-seconds: 1200
   sudden-death-at-seconds: 2400
   force-end-at-seconds: 3600
+experimental:
+  convoy:
+    enabled: false
+    duration-seconds: 60
+    reward-tnt: 2
 world-cycle:
   day-duration-seconds: 300
   night-duration-seconds: 300
@@ -175,6 +180,7 @@ locations:
         "3": [BLUE, RED, GREEN, YELLOW, ORANGE]
         "4": [BLUE, RED, GREEN, YELLOW, ORANGE]
         "5": [BLUE, RED, GREEN, YELLOW, ORANGE]
+      convoy-sites: { pvp: coffre-10, assault: coffre-3 }
       loot-chests:
         coffre-1: { x: -686, y: 70, z: -670 }
         coffre-2: { x: -705, y: 71, z: -686 }

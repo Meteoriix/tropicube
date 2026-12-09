@@ -29,11 +29,14 @@ import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
@@ -213,9 +216,30 @@ public class PlayerListener implements Listener {
         if (type == null) return;
 
         event.setCancelled(true);
+        if (player.isSneaking() && plugin.getSheepManager().sheepPassEnabled()) {
+            if (event.getHand() == EquipmentSlot.HAND) plugin.getSheepManager().passSheep(player, null);
+            return;
+        }
         plugin.getSheepManager().launchSheep(player, type);
         gp.addSheepThrown();
         item.setAmount(item.getAmount() - 1);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onSheepPass(PlayerInteractEntityEvent event) {
+        Player player = event.getPlayer();
+        var sheep = plugin.getSheepManager();
+        if (plugin.getGameManager().getState() != GameState.PLAYING || !player.isSneaking()
+                || !sheep.sheepPassEnabled() || sheep.getSheepType(player.getInventory().getItemInMainHand()) == null) return;
+        event.setCancelled(true);
+        if (event.getHand() == EquipmentSlot.HAND) {
+            sheep.passSheep(player, event.getRightClicked() instanceof Player target ? target : null);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onSheepPassAt(PlayerInteractAtEntityEvent event) {
+        onSheepPass(event);
     }
 
     /** SUPPORT_ARROWS: arrows heal teammates instead of damaging them.

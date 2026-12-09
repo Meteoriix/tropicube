@@ -112,6 +112,11 @@ commands:
 
 # SheepWars
 sw:
+  sheep-pass-guide: "<yellow>Agáchate y usa la oveja sobre un aliado cercano para pasársela."
+  sheep-pass-cooldown: "<yellow>Podrás pasar una oveja en {seconds} s."
+  sheep-pass-full: "<yellow>Tu aliado no puede llevar otra oveja."
+  sheep-pass-sent: "<green>Has pasado una oveja a tu aliado."
+  sheep-pass-received: "<green>Has recibido una oveja de un aliado."
   catalog-class-none-name: "Ninguna"
   catalog-class-none-description: "Juega sin bonificación de clase"
   catalog-class-dps-name: "DPS"
@@ -1246,6 +1251,13 @@ cosmetics:
   name-crystal: "<aqua>Cristal"
   name-tropical: "<aqua>Melodía tropical"
 fk:
+  convoy-open: "<tc><gold>Hay una caja en {x}, {y}, {z}. Interactúa con ella y llévala a tu base. Las chispas señalan a quien la lleva."
+  convoy-dropped: "<tc><yellow>La caja ha caído en {x}, {y}, {z}."
+  convoy-picked-up: "<tc><aqua>Lleva la caja a tu base en los {seconds} s restantes."
+  convoy-carrying: "<gold>Entrega la caja · {seconds} s"
+  convoy-inventory-full: "<yellow>Haz sitio para la TNT · {seconds} s"
+  convoy-delivered: "<tc><green>Caja entregada. Has recibido {amount} de TNT."
+  convoy-expired: "<tc><gray>Se ha agotado el tiempo de la caja."
   title-result-win: "<gold>★ Victoria"
   title-result-draw: "<yellow>Empate"
   title-result-abort: "<red>Partida cancelada"

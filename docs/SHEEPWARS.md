@@ -103,6 +103,21 @@ Le Bouclier protège seulement des coups, flèches et dégâts directs de mouton
 
 Chaque mouton lancé mémorise l'UUID de son lanceur. Lorsqu'un autre joueur détruit un mouton destructible, il récupère un exemplaire du même type si son stock n'a pas atteint la limite. Le lanceur ne récupère jamais son propre mouton, notamment quand l'explosion qui lui est attribuée provoque elle-même la mort de l'entité.
 
+## Passe de mouton expérimentale
+
+`experimental.sheep-pass.enabled` active la passe uniquement en partie personnalisée. Avec un mouton en main principale, accroupissez-vous et utilisez-le sur un allié vivant et visible à 4 blocs maximum. Une passe transfère un seul mouton du même type et bloque l’envoi et la réception pendant 30 secondes pour les deux joueurs. Si le destinataire a atteint sa limite de moutons ou n’a plus de place, la passe peut être retentée immédiatement. Un joueur debout lance toujours le mouton avec le geste habituel.
+
+La passe est désactivée par défaut. La portée `range-blocks` est strictement positive et plafonnée à 6 blocs. Le délai `cooldown-seconds` accepte 1 à 120 secondes. Les valeurs sont lues au démarrage de l’instance.
+
+### Recette de la passe
+
+Jouer en privé en 4v4 puis en 8v8 sur Java et Bedrock, dont une passe entre clients différents. Utiliser une pile d’au moins deux moutons et des préférences de hotbar distinctes. Vérifier la déduction d’un seul mouton et son type, sa position et sa langue à la réception. Changer de langue avec `/lang` puis vérifier les indications et les objets déjà en main.
+
+- Viser le vide, un adversaire ou un spectateur, puis essayer à travers un obstacle et au-delà de la portée. Essayer avec un destinataire au plafond de moutons, puis avec un inventaire plein de matériel. Les quantités doivent être identiques après chaque refus.
+- Répéter le geste rapidement et faire viser le même destinataire par deux alliés. Une seule passe doit réussir. Tester les deux sens avant et après le délai, puis vérifier le lancer debout.
+- Éliminer ou déconnecter un des joueurs pendant l’essai. Vérifier la fin de manche et le départ d’une nouvelle instance. Avec le réglage activé, vérifier le geste habituel en Quick Play et en classé.
+- Relever les passes suivies d’un lancer et la part des moutons transférés au même joueur, par format.
+
 ## Bonus d'équipe aériens
 
 Chaque carte peut définir autant de centres candidats que nécessaire sous `locations.<carte>.powerups.target1`, `target2`, etc. Au lancement de la manche, un seul centre tiré aléatoirement affiche un `BlockDisplay` de laine avec un contour blanc lumineux. La couleur annonce le bonus : vert clair pour le soin, violet pour les flèches empoisonnées et bleu clair pour la vitesse. Les six cartes déployées fournissent cinq candidats chacune.

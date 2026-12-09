@@ -67,6 +67,21 @@ Direct sheep damage attributed to its caster keeps its configured value instead 
 
 Every launched sheep records its thrower's UUID. A player who destroys another player's destructible sheep recovers one sheep of the same type while below the stock limit. The original thrower never recovers their own sheep, including when an explosion attributed to that thrower kills the entity.
 
+## Experimental sheep pass
+
+`experimental.sheep-pass.enabled` enables passing in custom matches only. With a sheep in your main hand, crouch and use it on a visible, living teammate within 4 blocks. A pass transfers one sheep of the same type and prevents both players from sending or receiving for 30 seconds. When the recipient is at the sheep limit or has no inventory space, the pass can be retried immediately. Use the usual gesture while standing to launch a sheep.
+
+Passing is disabled by default. Set `range-blocks` to a positive value up to 6 blocks and `cooldown-seconds` to 1–120 seconds. Values are read at instance startup.
+
+### Sheep pass playtest
+
+Play private 4v4 and 8v8 matches on Java and Bedrock, including a pass across clients. Use a stack of at least two sheep and distinct hotbar preferences. Check that exactly one sheep is deducted and that the recipient gets the same type in the proper slot and language. Use `/lang` and check new feedback and items already held.
+
+- Attempt to pass with no target, to an enemy or spectator, through a solid obstacle, and from outside the configured range. Try a recipient at the sheep cap and one with an inventory full of equipment. Both inventories should retain their counts on each refusal.
+- Repeat the gesture quickly and have two teammates target the same recipient. Exactly one pass should succeed. Test both directions before and after the cooldown, then check that standing use still launches a sheep.
+- Eliminate or disconnect one player during the test. Check match end and a fresh instance. With the setting enabled, check the usual launch gesture in Quick Play and ranked.
+- Record passes followed by a launch and the percentage of transferred sheep going to the same player, separately for each format.
+
 ## Aerial team power-ups
 
 Each map may define as many candidate centers as needed under `locations.<map>.powerups.target1`, `target2`, and so on. At match start, exactly one randomly selected center displays a glowing wool `BlockDisplay`: lime announces team healing, purple poison arrows, and light blue team speed. Each of the six deployed maps provides five candidates.

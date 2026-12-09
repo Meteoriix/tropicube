@@ -159,6 +159,24 @@ Deployment copies must remain synchronized with embedded resources. Player messa
 
 Normal gameplay uses menus and items. The waiting hotbar follows the SheepWars flow: kingdom, kit, and map in slots 0 through 2, host start or cancellation in slot 4, Profile in slot 7, and return to the lobby in slot 8. Items show the current choice and exact click. Inventories share the network frame, keep back on the left and close on the right, distinguish the selected entry, and show kingdom preferences, kit descriptions, and vote totals. The Paper administrative command is `/fkadmin status|start|cancel|stop|reload`, protected by `fallenkingdoms.admin`; reload is allowed only in `WAITING`. The proxy `/stats [player]` belongs to shared statistics delivery. Every command and permission must be documented when implemented.
 
+## Experimental supply convoy
+
+`experimental.convoy.enabled` enables the convoy at instance startup. Maps can define `convoy-sites.pvp` and `convoy-sites.assault`, two progressive chest IDs in the common area. On Cactus, the armor stand representing the crate appears above `coffre-10` when PvP opens and above `coffre-3` when the assault begins. The announcement lists its coordinates.
+
+The first pickup starts a 60-second countdown, capped by the end of the phase. Nearby players can see sparks on the carrier, and the carrier’s action bar shows the remaining time. Death or disconnection drops the crate near the carrier and lets any living participant claim it with the same deadline. If the drop point is inaccessible, the crate returns to its starting point. The server checks delivery every second while the carrier is in their own territory. It grants 2 TNT if the carrier has space, and the carrier can free up space before the deadline.
+
+The feature is disabled by default. `duration-seconds` accepts 10–180 seconds and `reward-tnt` accepts 1–8 TNT. Maps without convoy sites continue to use their progressive chests.
+
+### Convoy playtest
+
+Play Cactus with two kingdoms and then with three to five kingdoms, using both Java and Bedrock clients. Shorten phase timings on the test instance to exercise transitions, then replay with standard timings to assess balance.
+
+- At PvP opening, check the announcement, coordinates, armor stand, and access to the loot chest below. Have two players interact with the crate at once. Exactly one should become the carrier. Try to break the stand, remove its equipment, and claim the crate as a spectator.
+- Have another kingdom intercept the carrier. Repeat with a disconnect and a fall at an inaccessible location. Check the recovery point and timer. Reconnect the first carrier and check their inventory.
+- Carry the crate through neutral or hostile territory, then enter your own territory with a full inventory. Check the localized prompt after `/lang`, clear space, and verify that the configured reward is granted exactly once.
+- Let one dropped crate and another carried crate expire. Transition from PvP to assault with a crate outstanding, then from assault to sudden death. Check the second location and verify that crate markers and pending rewards disappear on match end or shutdown.
+- Record escorts, interceptions, deliveries per kingdom, and time to the first assault. Compare across formats and starting locations.
+
 ## Protection matrix
 
 Protection decisions combine match state, actor state, actor kingdom, target region, target kingdom, material, and action type. Ordinary blocks may only be placed in the allied base; common ground accepts TNT only, and enemy bases accept TNT only during assault and sudden death. Unit tests cover own base, neutral land, enemy base, heart area, forbidden materials, liquids, explosions, fire, entities, containers, and boundary heights for every phase.

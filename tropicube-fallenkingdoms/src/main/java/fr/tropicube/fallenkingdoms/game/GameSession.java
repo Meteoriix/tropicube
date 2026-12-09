@@ -1,6 +1,7 @@
 package fr.tropicube.fallenkingdoms.game;
 
 import fr.tropicube.fallenkingdoms.TropicubeFallenKingdoms;
+import fr.tropicube.fallenkingdoms.config.ConvoySettings;
 import fr.tropicube.fallenkingdoms.config.FallenKingdomsSettings;
 import fr.tropicube.fallenkingdoms.map.BaseDefinition;
 import fr.tropicube.fallenkingdoms.map.MapDefinition;
@@ -24,6 +25,7 @@ import org.bukkit.Particle;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.util.Vector;
 import org.bukkit.entity.EnderCrystal;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -85,6 +87,7 @@ public final class GameSession {
     private final FallenKingdomsPreferenceService preferences;
     private final FallenKingdomsHud hud;
     private final LootChestService lootChests;
+    private final SupplyConvoy convoy;
     private final GlowingEntities glowingEntities;
     private final Map<UUID, Long> lootDepositWarnings = new HashMap<>();
     private BukkitTask countdownTask;
@@ -107,6 +110,7 @@ public final class GameSession {
         this.ruins = new RuinService(plugin, tasks, settings);
         TropicubeCore core = (TropicubeCore) Bukkit.getPluginManager().getPlugin("TropicubeCore");
         this.preferences = new FallenKingdomsPreferenceService(Objects.requireNonNull(core).getDatabaseManager());
+        this.convoy = new SupplyConvoy(ConvoySettings.load(config), core.getLanguageManager(), players);
         this.hud = new FallenKingdomsHud(plugin, this);
         this.lootChests = new LootChestService(plugin, LootTables.load(config), sessionId);
         this.glowingEntities = new GlowingEntities(plugin);
@@ -256,6 +260,7 @@ public final class GameSession {
         if (!state.state().active()) return;
         int seconds = (int) ((System.currentTimeMillis() - startedAt) / 1000L);
         advancePhases(seconds);
+        convoy.tick(seconds);
         updateLootChests(seconds);
         updateHud(seconds);
         if (seconds >= timeline.forceEndAt()) finishAtTimeLimit();
@@ -367,6 +372,7 @@ public final class GameSession {
     public void playerDied(Player player, Player killer) {
         PlayerSession runtime = players.get(player.getUniqueId());
         if (!state.state().active() || runtime == null || !runtime.surviving()) return;
+        convoy.release(player, elapsedSeconds());
         runtime.recordDeath();
         PlayerSession killerRuntime = killer == null ? null : players.get(killer.getUniqueId());
         if (killerRuntime != null && killerRuntime.kingdom() != runtime.kingdom()) killerRuntime.recordElimination();
@@ -445,6 +451,7 @@ public final class GameSession {
     }
 
     public void quit(Player player) {
+        convoy.release(player, elapsedSeconds());
         core().getNetworkProgressionService().releaseDisplay(player.getUniqueId());
         restoreCombatAttributes(player);
         hud.remove(player);
@@ -636,6 +643,7 @@ public final class GameSession {
 
     public void shutdown() {
         tasks.cancelAll();
+        convoy.clear();
         clearAlliedGlowing();
         crystals.values().forEach(EnderCrystal::remove);
         for (Player player : Bukkit.getOnlinePlayers()) {
@@ -705,6 +713,21 @@ public final class GameSession {
     public Heart heart(KingdomId kingdom) { return hearts.get(kingdom); }
     public boolean isLootInventory(org.bukkit.inventory.Inventory inventory) { return lootChests.isLootInventory(inventory); }
     public boolean isLootBlock(Block block) { return lootChests.isLootBlock(block); }
+
+    /** Identifies the current crate so ordinary armor stand interactions can be cancelled. */
+    public boolean isConvoyCrate(Entity entity) { return convoy.isCrate(entity); }
+
+    /** Attempts to claim the crate for the given player. */
+    public void claimConvoy(Player player, Entity entity) { convoy.claim(player, entity, elapsedSeconds()); }
+
+    /** Returns the carrier's localized HUD text, if the crate is still deliverable. */
+    public Component convoyStatus(Player player) {
+        int remaining = convoy.remainingFor(player.getUniqueId(), elapsedSeconds());
+        if (remaining == 0) return Component.empty();
+        return core().getLanguageManager().getComponent(player.getUniqueId(),
+                convoy.inventoryFull() ? "fk.convoy-inventory-full" : "fk.convoy-carrying",
+                PlaceholderValues.of("seconds", remaining));
+    }
     public void warnLootDeposit(UUID playerId) {
         long now = System.currentTimeMillis();
         if (now - lootDepositWarnings.getOrDefault(playerId, 0L) < 2_000L) return;
@@ -887,6 +910,13 @@ public final class GameSession {
         GameState previous = state.state();
         if (!state.transitionTo(target)) return false;
         if (previous != target) {
+            switch (target) {
+                case PVP -> convoy.enterPhase(target, map, world(), elapsedSeconds(), timeline.assaultAt());
+                case ASSAULT -> convoy.enterPhase(target, map, world(), elapsedSeconds(), timeline.suddenDeathAt());
+                case SUDDEN_DEATH -> convoy.enterPhase(target, map, world(), elapsedSeconds(), timeline.forceEndAt());
+                case ENDING, ENDED -> convoy.clear();
+                default -> { }
+            }
             Bukkit.getPluginManager().callEvent(new FallenKingdomsPhaseChangeEvent(sessionId, previous, target));
             announcePhase(target);
         }

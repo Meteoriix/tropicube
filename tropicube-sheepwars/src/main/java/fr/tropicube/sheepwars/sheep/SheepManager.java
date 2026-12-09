@@ -2,15 +2,19 @@ package fr.tropicube.sheepwars.sheep;
 
 import fr.tropicube.core.util.MessageStyle;
 import fr.tropicube.sheepwars.TropicubeSheepwars;
+import fr.tropicube.sheepwars.game.GameState;
 import fr.tropicube.sheepwars.player.GamePlayer;
 import fr.tropicube.sheepwars.player.PlayerKit;
 import fr.tropicube.sheepwars.sheep.types.*;
 import fr.tropicube.sheepwars.util.ItemBuilder;
 import fr.tropicube.sheepwars.util.LangHelper;
+import fr.tropicube.language.PlaceholderValues;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.DyeColor;
+import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -38,6 +42,7 @@ public class SheepManager {
     public void reset() {
         strengthBuffCounts.clear();
         sheepSequencePicker.clear();
+        sheepPass.reset();
         for (Map.Entry<UUID, MechaData> entry : mechaGolems.entrySet()) {
             org.bukkit.entity.Entity golem = org.bukkit.Bukkit.getEntity(entry.getKey());
             if (golem != null) golem.remove();
@@ -51,6 +56,7 @@ public class SheepManager {
     public record MechaData(UUID throwerUUID, UUID passengerUUID) {}
 
     private final TropicubeSheepwars plugin;
+    private final SheepPass sheepPass;
     private final Map<SheepType, AbstractSheep> sheepHandlers = new EnumMap<>(SheepType.class);
 
     /** Match each mechanical golem to its launcher and passenger. */
@@ -77,6 +83,7 @@ public class SheepManager {
 
     public SheepManager(TropicubeSheepwars plugin) {
         this.plugin = plugin;
+        this.sheepPass = new SheepPass(plugin.getConfig());
         this.sheepTypeKey = new NamespacedKey(plugin, "sheep_type");
         this.sheepOwnerKey = new NamespacedKey(plugin, "sheep_owner");
 
@@ -245,6 +252,59 @@ public class SheepManager {
             ItemStack translated = createSheepItem(type, player);
             translated.setAmount(item.getAmount());
             player.getInventory().setItem(slot, translated);
+        }
+    }
+
+    /** Whether the crouch-and-use gesture is reserved for passing in this match. */
+    public boolean sheepPassEnabled() {
+        return sheepPass.enabledIn(plugin.getGameManager().getMode());
+    }
+
+    /** Handles a pass from the selected slot on the server thread. */
+    public void passSheep(Player sender, Player target) {
+        var game = plugin.getGameManager();
+        if (!sheepPassEnabled() || game.getState() != GameState.PLAYING) return;
+        GamePlayer from = game.getPlayer(sender);
+        if (from == null || !from.isAlive() || from.getTeam() == null || sender.isDead()) return;
+        ItemStack held = sender.getInventory().getItemInMainHand();
+        SheepType type = getSheepType(held);
+        if (type == null || held.getAmount() < 1) return;
+
+        double range = sheepPass.range();
+        if (target == null) {
+            Location eye = sender.getEyeLocation();
+            var hit = sender.getWorld().rayTrace(eye, eye.getDirection(), range, FluidCollisionMode.NEVER, true,
+                    0, entity -> entity instanceof Player && !entity.equals(sender));
+            if (hit != null && hit.getHitEntity() instanceof Player aimedAt) target = aimedAt;
+        }
+        Player receiver = target;
+        GamePlayer to = receiver == null ? null : game.getPlayer(receiver);
+        if (to == null || !to.isAlive() || from.getTeam() != to.getTeam() || sender.equals(receiver)
+                || !receiver.isOnline() || receiver.isDead() || sender.getWorld() != receiver.getWorld()
+                || sender.getLocation().distanceSquared(receiver.getLocation()) > range * range
+                || !sender.hasLineOfSight(receiver)) {
+            sender.sendActionBar(LangHelper.component(sender, "sw.sheep-pass-guide"));
+            return;
+        }
+        long now = Integer.toUnsignedLong(Bukkit.getCurrentTick());
+        var result = sheepPass.transfer(sender.getUniqueId(), receiver.getUniqueId(), now, () -> {
+            if (countStoredSheep(receiver) >= plugin.getGameplayBalance().integer("global.max-stored-sheep")
+                    || !game.giveCombatSheep(receiver, type)) return false;
+            held.setAmount(held.getAmount() - 1);
+            sender.getInventory().setItemInMainHand(held);
+            return true;
+        });
+        switch (result) {
+            case COOLDOWN -> {
+                long remaining = sheepPass.remainingTicks(sender.getUniqueId(), receiver.getUniqueId(), now);
+                sender.sendActionBar(LangHelper.component(sender, "sw.sheep-pass-cooldown",
+                        PlaceholderValues.of("seconds", (remaining + 19) / 20)));
+            }
+            case FULL -> sender.sendActionBar(LangHelper.component(sender, "sw.sheep-pass-full"));
+            case TRANSFERRED -> {
+                sender.sendActionBar(LangHelper.component(sender, "sw.sheep-pass-sent"));
+                receiver.sendActionBar(LangHelper.component(receiver, "sw.sheep-pass-received"));
+            }
         }
     }
 

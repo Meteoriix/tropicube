@@ -745,6 +745,9 @@ public class GameManager {
 
         // Starting sheep
         giveCombatSheep(p, plugin.getSheepManager().randomSheepType(p.getUniqueId()));
+        if (plugin.getSheepManager().sheepPassEnabled()) {
+            p.sendMessage(LangHelper.component(p, "sw.sheep-pass-guide"));
+        }
     }
 
     /** Fills the preferred sheep slot when free, preserving changes made during combat. */

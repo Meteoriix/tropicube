@@ -6,6 +6,7 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ### 2026-12-09
 
+- Ajoute en expérimentation la passe de mouton en partie personnalisée SheepWars et le convoi de ravitaillement Fallen Kingdoms sur Cactus. Les deux réglages sont désactivés par défaut.
 - Retrouve le JDK 25 dans le `PATH` lors du déploiement Windows si `JAVA_HOME` est absent ou invalide.
 
 ### 2026-12-02

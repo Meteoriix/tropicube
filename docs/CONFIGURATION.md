@@ -222,6 +222,8 @@ Le `grade-key` d'une entrée doit exister dans Core et ne peut apparaître qu'un
 
 ## TropicubeSheepwars
 
+Pour une instance de recette, `experimental.sheep-pass.enabled` active la [passe de mouton en partie personnalisée](SHEEPWARS.md#passe-de-mouton-experimentale). Le réglage est désactivé par défaut dans la ressource embarquée et sa copie Docker.
+
 Fichier : `dockerfiles/configs/TropicubeSheepwars/config.yml`.
 
 Catalogues complémentaires :
@@ -251,6 +253,8 @@ Les types désactivés sont exclus avant normalisation. Le menu affiche le pourc
 La section `gameplay-balance` est validée au démarrage. Une valeur manquante, non numérique, négative, ou nulle lorsqu'un rayon, une durée ou une cadence doit être strictement positif empêche le plugin de démarrer avec un message indiquant la clé fautive. `ConfigUpdater` complète les anciennes configurations avant cette validation.
 
 ## Tropicube Fallen Kingdoms
+
+Pour une instance de recette, `experimental.convoy.enabled` active le [convoi de ravitaillement](FALLEN_KINGDOMS_TECHNICAL_SPEC.md#convoi-de-ravitaillement-experimental) sur les cartes qui déclarent leurs points de convoi. Le réglage est désactivé par défaut dans la ressource embarquée et sa copie Docker.
 
 Le fichier `dockerfiles/configs/TropicubeFallenKingdoms/config.yml` déclare la carte `cactus`. Sa zone jouable est comprise entre `(-947, 0, -898)` et `(-468, 150, -433)`. Les cinq bases, cœurs et spawns sont configurés pour les royaumes bleu, rouge, vert, jaune et orange. La bordure initiale de `490` blocs est centrée en `(-702, -653)` : elle couvre la distance maximale de 245 blocs entre le centre et la zone jouable. La bordure de mort subite reste fixée à 50 blocs.
 

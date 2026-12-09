@@ -223,7 +223,10 @@ public final class FallenKingdomsHud implements UiReloadParticipant {
             return;
         }
         PlaceholderValues values = heartValues(heart);
-        player.sendActionBar(language.getComponent(player.getUniqueId(), "fk.actionbar-own-heart", values));
+        Component status = language.getComponent(player.getUniqueId(), "fk.actionbar-own-heart", values);
+        Component cargo = session.convoyStatus(player);
+        if (!cargo.equals(Component.empty())) status = status.append(Component.text("  ·  ")).append(cargo);
+        player.sendActionBar(status);
     }
 
     private static PlaceholderValues heartValues(Heart heart) {

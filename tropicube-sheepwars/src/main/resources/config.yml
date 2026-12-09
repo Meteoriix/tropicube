@@ -44,6 +44,12 @@ custom-game-default-settings:
   # A custom game waits by default for its host to manually launch
   auto-start: false
 
+experimental:
+  sheep-pass:
+    enabled: false
+    range-blocks: 4.0
+    cooldown-seconds: 30
+
 # Glowing wool targets placed between the two team bases for each map.
 team-powerups:
   enabled: true

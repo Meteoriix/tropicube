@@ -79,6 +79,8 @@ Every `vip-shop.entries` grade key must exist in Core, be unique, and use a stri
 
 ## SheepWars
 
+On a test instance, `experimental.sheep-pass.enabled` enables [sheep passing in custom matches](SHEEPWARS.md#experimental-sheep-pass). It defaults to off in the bundled resource and its Docker copy.
+
 Source: `tropicube-sheepwars/src/main/resources/config.yml`; deployment copy: `dockerfiles/configs/TropicubeSheepwars/config.yml`.
 
 Main sections:
@@ -125,6 +127,8 @@ Operations need Python 3.11+, Restic and SSH. Configure `RESTIC_REPOSITORY` as a
 
 The infrastructure lot pins Redis `8.10.3-alpine`, MySQL `9.7.4.1`, Adminer `5.5.1`, LibreTranslate `1.9.6`, and docker-socket-proxy `0.3` by digest. Redis Commander now uses the maintained `ghcr.io/joeferner/redis-commander` image, also pinned by digest. Updating an image requires refreshing its digest, matching integration services, backup/restore validation, and health checks.
 ## Fallen Kingdoms
+
+On a test instance, `experimental.convoy.enabled` enables the [supply convoy](FALLEN_KINGDOMS_TECHNICAL_SPEC.md#experimental-supply-convoy) on maps with convoy sites. It defaults to off in the bundled resource and its Docker copy.
 
 `dockerfiles/configs/TropicubeFallenKingdoms/config.yml` declares the `cactus` map. Its playable region is `(-947, 0, -898)` to `(-468, 150, -433)`. The five bases, hearts, and spawns are configured for blue, red, green, yellow, and orange kingdoms. Its 490-block initial border is centered at `(-702, -653)`, covering the maximum 245-block distance from the center to the declared playable region. Sudden death still ends with a 50-block border.
 

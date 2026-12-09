@@ -419,6 +419,24 @@ Le scoreboard d'attente affiche l'effectif courant sur la capacité totale de la
 
 Chaque carte activée déclare ses coffres spéciaux par identifiant et position. Au chargement, leurs chunks sont chargés sans bloquer le thread Paper, puis la présence des coffres est validée sur ce thread ; une carte incomplète ne peut pas démarrer. Le jour 1 les initialise vides. Au passage exact des jours 2 à 6, leur inventaire est remplacé par trois tirages dans la table pondérée correspondante et une annonce localisée est envoyée. Les coffres sont marqués par données persistantes, protégés contre la casse, les explosions et pistons, et reconnaissent les deux moitiés d'un grand coffre. Les joueurs peuvent seulement retirer ; les dépôts, transferts par raccourci et entonnoirs sont annulés, avec un message limité à un toutes les deux secondes.
 
+### Convoi de ravitaillement expérimental
+
+`experimental.convoy.enabled` active le convoi au démarrage d’une instance. Chaque carte peut définir `convoy-sites.pvp` et `convoy-sites.assault`, deux identifiants de coffres progressifs de la zone commune. Sur Cactus, la caisse est matérialisée par un porte-armure au-dessus de `coffre-10` à l’ouverture du JcJ et au-dessus de `coffre-3` à l’ouverture des assauts. L’annonce donne ses coordonnées.
+
+Le premier ramassage lance un délai de 60 secondes, borné par la fin de la phase. Des étincelles visibles à proximité signalent le porteur et son actionbar affiche le temps restant. À sa mort ou à sa déconnexion, la caisse tombe à proximité et tout participant vivant peut la reprendre avec le même délai. Si le point de chute est inaccessible, la caisse revient à son point de départ. Le serveur vérifie la livraison chaque seconde quand le porteur est dans son propre territoire. Il lui remet 2 TNT si son inventaire peut les recevoir. Le porteur peut libérer de la place tant que le délai court.
+
+Le réglage est désactivé par défaut. `duration-seconds` accepte 10 à 180 secondes et `reward-tnt` accepte 1 à 8 TNT. Les cartes sans points de convoi continuent à fonctionner avec leurs coffres progressifs.
+
+#### Recette du convoi
+
+Sur Cactus, jouer un format de deux royaumes puis un format de trois à cinq royaumes avec des clients Java et Bedrock. Réduire les délais de phase sur l’instance de recette pour couvrir les transitions, puis rejouer avec les délais standard pour mesurer l’équilibrage.
+
+- À l’ouverture du JcJ, vérifier l’annonce, les coordonnées, le porte-armure et l’accès au coffre de butin en dessous. Faire interagir deux joueurs avec la caisse au même moment. Un seul devient porteur. Vérifier les tentatives de casse, de retrait de l’équipement et de ramassage par un spectateur.
+- Faire intercepter le porteur par un autre royaume, puis recommencer avec une déconnexion et une chute dans un endroit inaccessible. Vérifier le point de reprise et le compte à rebours. Reconnecter le premier porteur et vérifier son inventaire.
+- Traverser un territoire neutre ou adverse avec la caisse, puis entrer dans son propre royaume avec un inventaire plein. Vérifier l’indication localisée après `/lang`, libérer un emplacement et contrôler que le montant configuré est accordé une seule fois.
+- Laisser expirer une caisse au sol et une autre en cours de transport. Passer de JcJ à assaut avec une caisse non livrée, puis d’assaut à mort subite. Vérifier le second emplacement et la suppression des marqueurs et des récompenses en attente en fin de partie ou à l’arrêt.
+- Relever les escortes, interceptions, livraisons par royaume et le temps jusqu’au premier assaut. Comparer les formats et positions de départ.
+
 ## Protections par phase
 
 | Action | `PREPARATION` | `PVP` | `ASSAULT` | `SUDDEN_DEATH` |
