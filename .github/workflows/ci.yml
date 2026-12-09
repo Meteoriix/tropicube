@@ -47,9 +47,6 @@ jobs:
       - name: Integration tests with disposable MySQL and Redis
         run: python tools/ops/integration_tests.py
 
-      - name: Check Maven wrapper
-        run: bash ./mvnw --version
-
       - name: Build and run automated tests
         run: bash ./mvnw --batch-mode --no-transfer-progress verify
 
@@ -66,7 +63,11 @@ jobs:
         run: |
           node docs-site/build.mjs
           node docs-site/validate.mjs
-          git diff --exit-code -- docs-site
+          changes=$(git status --porcelain --untracked-files=all -- docs-site)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            exit 1
+          fi
 
       - name: Validate Docker Compose
         run: docker compose --env-file .env.example config --quiet

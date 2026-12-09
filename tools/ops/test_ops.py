@@ -16,6 +16,26 @@ import smoke_test
 
 
 class OperationsTest(unittest.TestCase):
+    def test_smoke_result_depends_on_project_cleanup(self):
+        images = {"velocity": "sha256:test"}
+        tag = "20261209-000000"
+        with tempfile.TemporaryDirectory() as temporary:
+            manifest = Path(temporary) / "candidate.json"
+            manifest.write_text(json.dumps({"images": images, "smoke": None}), encoding="utf-8")
+            with patch.object(ops, "candidate_manifest", return_value=manifest), patch.object(ops, "image_ids", return_value=images):
+                def fail_cleanup(_):
+                    self.assertEqual("running", json.loads(manifest.read_text())["smoke"]["state"])
+                    raise RuntimeError("compose down failed")
+
+                with patch.object(smoke_test, "run_smoke", side_effect=fail_cleanup):
+                    with self.assertRaisesRegex(RuntimeError, "compose down failed"):
+                        smoke_test.qualify(tag)
+                self.assertEqual("failed", json.loads(manifest.read_text())["smoke"]["state"])
+
+                with patch.object(smoke_test, "run_smoke"), patch.object(smoke_test, "command", return_value="revision"):
+                    smoke_test.qualify(tag)
+                self.assertEqual("passed", json.loads(manifest.read_text())["smoke"]["state"])
+
     def test_isolated_stacks_do_not_inherit_the_main_stack_solo_flag(self):
         def compose(*args, **kwargs):
             if args[1] == "compose":

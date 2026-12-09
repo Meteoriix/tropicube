@@ -7,7 +7,6 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.*;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -27,20 +26,11 @@ class ClanSqlTest {
         url = System.getenv("TROPICUBE_CLAN_TEST_URL");
         assertTrue(url.matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/clan_test(?:\\?.*)?"), "Disposable database URL required");
         database = new DatabaseManager((key, fallback) -> fallback) {
-            @Override public Connection getConnection() throws SQLException { return DriverManager.getConnection(url, "root", ""); }
+            @Override public Connection getConnection() throws SQLException { return DriverManager.getConnection(url, "tropicube_test", "integration-only"); }
         };
         try (Connection connection = database.getConnection(); Statement sql = connection.createStatement()) {
-            sql.execute("SET FOREIGN_KEY_CHECKS=0");
-            for (String table : List.of("tropicube_guild_members", "tropicube_guild_invites",
-                    "tropicube_guild_audit", "tropicube_guild_challenges", "tropicube_guild_season_scores",
-                    "tropicube_guilds", "tropicube_clan_members", "tropicube_clan_invites",
-                    "tropicube_clan_audit", "tropicube_clan_challenges", "tropicube_clan_season_scores",
-                    "tropicube_clans", "tropicube_notifications", "tropicube_players", "tropicube_seasons")) {
-                sql.execute("DROP TABLE IF EXISTS " + table);
-            }
-            sql.execute("SET FOREIGN_KEY_CHECKS=1");
-            sql.execute("CREATE TABLE IF NOT EXISTS tropicube_players(uuid VARCHAR(36) PRIMARY KEY, username VARCHAR(16) NOT NULL)");
-            sql.execute("CREATE TABLE IF NOT EXISTS tropicube_seasons(id BIGINT PRIMARY KEY)");
+            sql.execute("CREATE TABLE tropicube_players(uuid VARCHAR(36) PRIMARY KEY, username VARCHAR(16) NOT NULL)");
+            sql.execute("CREATE TABLE tropicube_seasons(id BIGINT PRIMARY KEY)");
             sql.execute("CREATE TABLE tropicube_notifications(category VARCHAR(32), message_key VARCHAR(191), action_json TEXT)");
             String migration = Files.readString(Path.of("src/main/resources/db/migration/V001__network_features.sql"));
             var matcher = Pattern.compile("CREATE TABLE IF NOT EXISTS tropicube_guild[a-z_]* \\(.*?;", Pattern.DOTALL).matcher(migration);

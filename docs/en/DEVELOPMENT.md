@@ -78,7 +78,7 @@ Generated HTML under `docs-site/` and `docs-site/en/` is committed with its Mark
 
 ## Clan SQL tests
 
-`ClanSqlTest` runs the actual migrations against a dedicated disposable database. Without `TROPICUBE_CLAN_TEST_URL`, its four SQL scenarios are skipped; domain and resource tests remain active. Start a test MySQL container matching the Compose version, with database `clan_test`, an empty-password root account restricted to this disposable instance and a port published only on `127.0.0.1`. Set `TROPICUBE_CLAN_TEST_URL=jdbc:mysql://127.0.0.1:<port>/clan_test?allowPublicKeyRetrieval=true&useSSL=false`, then run the Maven reactor. Never target the network database. Remove the temporary container afterwards.
+The `python -B tools/ops/integration_tests.py` runner executes all four `ClanSqlTest` scenarios in Linux CI and locally. It creates a separate `clan_test` schema in disposable MySQL and grants access to the test account. A standalone Maven reactor run skips these SQL cases when `TROPICUBE_CLAN_TEST_URL` is absent.
 
 Assertions cover expired invitations, concurrent acceptance at capacity, permissions and ownership transfer, stale screens after clan changes, last-member departure and weekly contribution display rollover. Pure tests also cover clan identities, input deadlines, menu permissions, pagination and atomic input consumption.
 
@@ -134,4 +134,4 @@ The interactive stack publishes its Java port on `127.0.0.1`. Use the usual qual
 
 ### What the smoke test checks
 
-After building a lot, `python -B tools/ops/smoke_test.py <UTC-tag>` starts a temporary Docker stack. It waits for Velocity to respond and for Lobby and both minigames to report readiness. It checks language reload, simulates a game-return handoff going from pending to ready, and checks container and volume cleanup. Logs stay under `.runtime/smoke`. Use real clients to check gameplay, menus, and the solo workflow.
+After building a lot, `python -B tools/ops/smoke_test.py <UTC-tag>` starts a temporary Docker stack. It waits for Velocity to respond and for Lobby and both minigames to report readiness. It checks language reload, simulates a game-return handoff going from pending to ready, and checks container and volume cleanup. The manifest records success after the temporary Compose project has been removed. Logs stay under `.runtime/smoke`. Use real clients to check gameplay, menus, and the solo workflow.

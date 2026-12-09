@@ -6,6 +6,7 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-12-09
 
+- Run the clan SQL tests in the CI integration stack and record smoke-test success only after Docker cleanup. CI also detects generated pages missing from Git.
 - Allow administrators to launch one solo test from the main network lobby after opt-in. Test results and minigame settings stay ephemeral.
 
 - Add an interactive local stack and private solo testing for SheepWars and Fallen Kingdoms.

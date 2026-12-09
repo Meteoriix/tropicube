@@ -73,24 +73,40 @@ def main():
     parser.add_argument("tag")
     args = parser.parse_args()
     if not re.fullmatch(r"\d{8}-\d{6}", args.tag): raise ValueError("Expected UTC image lot")
-    project = "tropicube-smoke-" + uuid.uuid4().hex[:8]
+    qualify(args.tag)
+
+
+def qualify(tag):
     import tropicube_ops as ops
-    candidate = ops.candidate_manifest(args.tag)
-    if candidate.exists():
-        manifest = json.loads(candidate.read_text(encoding="utf-8"))
-        if manifest["images"] != ops.image_ids(args.tag):
+    candidate = ops.candidate_manifest(tag)
+    manifest = json.loads(candidate.read_text(encoding="utf-8")) if candidate.exists() else None
+    if manifest is not None:
+        if manifest["images"] != ops.image_ids(tag):
             raise RuntimeError("Candidate images differ from the build manifest")
         manifest["smoke"] = {"state": "running", "at": time.time()}
         ops.write_json(candidate, manifest)
-    else:
-        manifest = None
+    try:
+        run_smoke(tag)
+        if manifest is not None:
+            manifest["smoke"] = {"state": "passed", "at": time.time(), "runner_revision":
+                                 command("git", "rev-parse", "HEAD")}
+            ops.write_json(candidate, manifest)
+    except Exception:
+        if manifest is not None:
+            manifest["smoke"] = {"state": "failed", "at": time.time()}
+            ops.write_json(candidate, manifest)
+        raise
+
+
+def run_smoke(tag):
+    project = "tropicube-smoke-" + uuid.uuid4().hex[:8]
     for name in ("lobby", "sheepwars", "fallenkingdoms", "velocity"):
-        command("docker", "image", "inspect", f"tropicube-{name}:{args.tag}", "--format", "{{.Id}}")
+        command("docker", "image", "inspect", f"tropicube-{name}:{tag}", "--format", "{{.Id}}")
     private = ROOT / ".runtime" / "smoke"
     private.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=project, dir=private) as temporary:
         stage = Path(temporary)
-        compose = prepare_stack(project, stage, args.tag)
+        compose = prepare_stack(project, stage, tag)
         logs = private / (project + ".log")
         backend_logs = {}
         try:
@@ -176,31 +192,29 @@ def main():
             command(*compose, "stop", "velocity", timeout=180)
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline:
-                if not command("docker", "ps", "-aq", "--filter", "label=fr.tropicube.owner=" + project): break
+                owner = "label=fr.tropicube.owner=" + project
+                containers = command("docker", "ps", "-aq", "--filter", owner)
+                volumes = command("docker", "volume", "ls", "-q", "--filter", owner)
+                if not containers and not volumes:
+                    break
                 time.sleep(2)
-            else: raise RuntimeError("Dynamic containers survived proxy shutdown")
-            print("Isolated lot shutdown: owned dynamic containers removed")
-            if manifest is not None:
-                manifest["smoke"] = {"state": "passed", "at": time.time(), "runner_revision":
-                                     command("git", "rev-parse", "HEAD")}
-                ops.write_json(candidate, manifest)
-        except Exception:
-            if manifest is not None:
-                manifest["smoke"] = {"state": "failed", "at": time.time()}
-                ops.write_json(candidate, manifest)
-            raise
+            else:
+                raise RuntimeError("Dynamic containers or volumes survived proxy shutdown")
+            print("Isolated lot shutdown: owned dynamic containers and volumes removed")
         finally:
-            with logs.open("w", encoding="utf-8") as output:
-                subprocess.run([*compose, "logs", "--no-color"], cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
-                for container, content in backend_logs.items():
-                    output.write("\n--- " + container + " ---\n" + content + "\n")
-                containers = command("docker", "ps", "-aq", "--filter", "label=fr.tropicube.owner=" + project).splitlines()
-                for container in containers:
-                    subprocess.run(["docker", "logs", container], stdout=output, stderr=subprocess.STDOUT)
-                    command("docker", "rm", "-f", "-v", container)
-            volumes = command("docker", "volume", "ls", "-q", "--filter", "label=fr.tropicube.owner=" + project).splitlines()
-            for volume in volumes: command("docker", "volume", "rm", volume)
-            command(*compose, "down", "--volumes", "--remove-orphans", timeout=180)
+            try:
+                with logs.open("w", encoding="utf-8") as output:
+                    subprocess.run([*compose, "logs", "--no-color"], cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
+                    for container, content in backend_logs.items():
+                        output.write("\n--- " + container + " ---\n" + content + "\n")
+                    containers = command("docker", "ps", "-aq", "--filter", "label=fr.tropicube.owner=" + project).splitlines()
+                    for container in containers:
+                        subprocess.run(["docker", "logs", container], stdout=output, stderr=subprocess.STDOUT)
+                        command("docker", "rm", "-f", "-v", container)
+                volumes = command("docker", "volume", "ls", "-q", "--filter", "label=fr.tropicube.owner=" + project).splitlines()
+                for volume in volumes: command("docker", "volume", "rm", volume)
+            finally:
+                command(*compose, "down", "--volumes", "--remove-orphans", timeout=180)
             print("Private test logs:", logs)
 
 

@@ -66,11 +66,18 @@ def main():
         def port(service, internal):
             return subprocess.check_output([*compose, "port", service, internal], text=True).strip().rsplit(":", 1)[1]
         env = os.environ.copy()
-        env["TROPICUBE_TEST_MYSQL_URL"] = "jdbc:mysql://127.0.0.1:" + port("mysql", "3306") + "/tropicube_integration?socketTimeout=10000"
+        mysql_port = port("mysql", "3306")
+        env["TROPICUBE_TEST_MYSQL_URL"] = f"jdbc:mysql://127.0.0.1:{mysql_port}/tropicube_integration?socketTimeout=10000"
+        env["TROPICUBE_CLAN_TEST_URL"] = f"jdbc:mysql://127.0.0.1:{mysql_port}/clan_test?socketTimeout=10000"
+        subprocess.run(
+            [*compose, "exec", "-T", "mysql", "sh", "-c",
+             'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mysql -uroot -e "$1"', "sh",
+             "CREATE DATABASE clan_test; GRANT ALL PRIVILEGES ON clan_test.* TO 'tropicube_test'@'%';"],
+            check=True, cwd=ROOT, timeout=30)
         env["TROPICUBE_TEST_REDIS_PORT"] = port("redis", "6379")
         wrapper = [str(ROOT / "mvnw.cmd")] if os.name == "nt" else ["bash", str(ROOT / "mvnw")]
         result = subprocess.run([*wrapper, "--batch-mode", "--no-transfer-progress", "-pl", "tropicube-core", "-am",
-                               "-Dtest=*IntegrationTest", "-Dsurefire.failIfNoSpecifiedTests=false", "test"], cwd=ROOT, env=env).returncode
+                               "-Dtest=*IntegrationTest,ClanSqlTest", "-Dsurefire.failIfNoSpecifiedTests=false", "test"], cwd=ROOT, env=env).returncode
         if result: return result
         # Exercise the production lock helper with the isolated service, never the live containers.
         import tropicube_ops as ops

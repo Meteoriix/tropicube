@@ -85,7 +85,7 @@ Le workflow `.github/workflows/ci.yml` s'exécute sur chaque pull request et cha
 
 - le wrapper Maven et le build `verify` sous Java 25 ;
 - tous les tests JUnit et la génération des rapports JaCoCo ;
-- la reconstruction déterministe et les liens du site HTML ;
+- la reconstruction déterministe du site HTML, ses liens et la présence de toutes les pages générées dans Git ;
 - la résolution de `docker-compose.yml` avec `.env.example` ;
 - la syntaxe de `deploy.sh` et de `deploy.ps1`.
 
@@ -127,7 +127,7 @@ Tout changement fonctionnel, de configuration ou d'exploitation doit mettre à j
 
 ## Tests SQL des clans
 
-`ClanSqlTest` utilise les migrations réelles sur une base jetable dédiée. Sans `TROPICUBE_CLAN_TEST_URL`, les quatre scénarios SQL sont ignorés ; les tests métier et ressources restent actifs. Pour les exécuter, démarrer un conteneur MySQL de test avec la même version que Compose, une base `clan_test`, un port publié uniquement sur `127.0.0.1` et un compte root sans mot de passe limité à ce conteneur jetable. Définir `TROPICUBE_CLAN_TEST_URL=jdbc:mysql://127.0.0.1:<port>/clan_test?allowPublicKeyRetrieval=true&useSSL=false`, puis lancer le réacteur Maven. Ne jamais utiliser la base du réseau. Supprimer le conteneur temporaire après les essais.
+Le lanceur `python -B tools/ops/integration_tests.py` exécute les quatre scénarios de `ClanSqlTest` en CI Linux et en local. Il crée un schéma `clan_test` dans le MySQL jetable et donne accès au compte de test. Un réacteur Maven lancé seul ignore ces scénarios SQL si `TROPICUBE_CLAN_TEST_URL` est absent.
 
 Les assertions couvrent invitations expirées, acceptations simultanées face à la capacité, permissions et transfert, écrans périmés après changement de clan, départ du dernier membre et contribution hebdomadaire affichée après changement de semaine. Les tests purs couvrent également les identités de clan, le délai de saisie, les droits graphiques, la pagination et la consommation atomique d'une saisie.
 
@@ -178,7 +178,7 @@ Les actions historiques de renouvellement individuel des missions et de suppress
 
 **Validation manuelle restante :** parcourir tous les nouveaux écrans au clic gauche sur Java et Bedrock, acheter/confirmer puis se reconnecter, observer les aperçus depuis un second client (ils doivent rester privés), désactiver les effets, masquer des joueurs, perdre/récupérer l'accès VIP, changer de lobby, utiliser `/lang` sur fiche/confirmation et arrêter Lobby pendant une lecture/aperçu. Vérifier les réclamations de missions, notifications, grades et Profil dans l'attente SheepWars. Les durées du renderer sont instrumentées, mais aucune mesure Paper sous charge avec clients n'a été réalisée dans cet environnement ; ne pas interpréter les temps JUnit/MySQL comme des performances des traînées.
 
-Validation automatisée finale : réacteur `mvnw clean verify` réussi (300 tests recensés, 285 exécutés, 15 conditionnels ignorés sans infrastructure dédiée), 11 tests MySQL/Redis exécutés séparément sur le projet jetable, 8 tests Vitest et build TypeScript/Vite réussis, Compose validé, site reconstruit et ses 26 pages validées. `deploy.ps1 -OnlyImages -ValidateOnly` réussit après reconstruction propre ; seuls les artefacts/configurations locaux sont synchronisés, aucune image ni aucun conteneur de jeu n'est modifié.
+Les rapports Surefire sous `target/surefire-reports/` donnent les résultats et le nombre de cas ignorés du lot courant. `deploy.ps1 -OnlyImages -ValidateOnly` contrôle les artefacts et synchronise leur contexte de build sans construire ni redémarrer les conteneurs.
 
 ## Ressources Docker et cartes
 
@@ -261,4 +261,4 @@ La pile interactive publie le port Java sur `127.0.0.1`. Les vérifications Bedr
 
 ### Ce que vérifie le smoke test
 
-Après la construction d’un lot, `python -B tools/ops/smoke_test.py <tag-UTC>` démarre une pile Docker temporaire. Le script attend que Velocity réponde et que le lobby et les deux mini-jeux signalent leur disponibilité. Il vérifie le rechargement des langues, simule un retour de partie en attente puis prêt, et contrôle le nettoyage des conteneurs et volumes. Les journaux du test restent sous `.runtime/smoke`. La jouabilité, les menus et le parcours solo se vérifient avec de vrais clients.
+Après la construction d’un lot, `python -B tools/ops/smoke_test.py <tag-UTC>` démarre une pile Docker temporaire. Le script attend que Velocity réponde et que le lobby et les deux mini-jeux signalent leur disponibilité. Il vérifie le rechargement des langues, simule un retour de partie en attente puis prêt, et contrôle le nettoyage des conteneurs et volumes. Le manifeste ne passe à l’état réussi qu’après la suppression du projet temporaire. Les journaux du test restent sous `.runtime/smoke`. La jouabilité, les menus et le parcours solo se vérifient avec de vrais clients.
