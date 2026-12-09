@@ -148,6 +148,6 @@ Custom matches use the FK setup screen in the Lobby. Velocity only accepts `FK_A
 
 ## Local testing and the beacon hunt
 
-The local launcher sets `TROPICUBE_SOLO_TESTS=true` on Velocity. At creation, both test backends receive `GAME_MODE=TEST` and the owner's UUID. Leave the feature flag unset on shared stacks.
+The local launcher sets `TROPICUBE_SOLO_TESTS=true` on Velocity. On the main stack, the flag defaults to `false`. Set it to `true` in the main stack’s `.env` and apply it through the normal [release procedure](DEPLOYMENT.md). Compose passes the flag to Velocity only. Velocity allows one test instance at a time, subject to template and memory limits. At creation, test backends receive `GAME_MODE=TEST` and the owner’s UUID.
 
 Lobby configures the hunt under `beacon-hunt`. It is enabled by default. `offsets` lists three to eight integer `[x, z]` pairs relative to lobby spawn, at most 64 blocks along either axis. Beacon locations must be distinct and more than two radii apart. `radius-blocks` defaults to 3 and supports 1 to 5 blocks. `duration-seconds` defaults to 300 and supports 60 to 900 seconds. Proximity is measured horizontally in the lobby's world.

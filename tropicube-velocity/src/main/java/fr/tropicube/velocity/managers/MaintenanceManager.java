@@ -77,8 +77,12 @@ public final class MaintenanceManager {
     }
 
     public boolean blocks(ServerInstance instance) {
-        return blocksNetwork() || states.containsKey(normalize(instance.getTemplateId()))
-                || states.containsKey(normalize(instance.getServerType()));
+        return blocksTemplate(instance.getTemplateId(), instance.getServerType());
+    }
+
+    /** Checks whether a template's scope is draining before allocating a backend. */
+    public boolean blocksTemplate(String template, String type) {
+        return blocksNetwork() || states.containsKey(normalize(template)) || states.containsKey(normalize(type));
     }
 
     /** Enforces only expired drains; active games remain untouched before the deadline. */

@@ -112,6 +112,7 @@ commands:
 
 # SheepWars
 sw:
+  test-preferences-unavailable: "<yellow>Meisterschafts- und Zusammenfassungseinstellungen sind im Solotest nicht verfügbar.</yellow>"
   summary-mode-test: "<aqua>Solotest</aqua>"
   sheep-pass-guide: "<yellow>Schleiche und benutze das Schaf auf einen nahen Mitspieler, um es ihm zu geben."
   sheep-pass-cooldown: "<yellow>Weitergabe in {seconds} s verfügbar."

@@ -235,6 +235,10 @@ Le module ne doit pas supposer une seule instance, conserver un état global ent
 
 ## Tester seul un mini-jeu
 
+Sur le réseau principal, activer `TROPICUBE_SOLO_TESTS=true` dans le `.env` de Compose et appliquer le lot en suivant la [procédure de déploiement](DEPLOYMENT.md). Depuis ton lobby habituel, connecte-toi avec ton compte administrateur et lance les commandes ci-dessous. Le réseau utilise ses images actives. Une nouvelle version de ton mini-jeu doit donc être livrée avant de pouvoir l’essayer sur ce réseau.
+
+### Variante avec pile locale
+
 Construire un lot local avec `pwsh -File deploy.ps1 -SkipRestart` sous Windows ou `./deploy.sh --skip-restart` sous Linux. Démarrer ensuite le lobby de test. Le lanceur réutilise la pile en cours ou choisit le dernier lot complet. On peut préciser le tag UTC en argument.
 
 ```powershell
@@ -247,8 +251,14 @@ Connecter Minecraft Java à l’adresse affichée. Après la première connexion
 python -B tools/ops/playtest.py grant TonPseudo
 ```
 
+### Commandes en jeu
+
 - Depuis le lobby, lancer `/tropi test sheepwars`. Dans le menu hôte, choisir la carte et le kit puis démarrer. Une cible immobile apparaît au point de départ adverse. La cible permet de tester les dégâts applicables aux entités. Les interactions exclusivement entre joueurs requièrent plusieurs clients.
 - Lancer `/tropi test stop` pour revenir au lobby et nettoyer l’instance. Lancer ensuite `/tropi test fallenkingdoms`. Choisir carte, kit et royaume puis lancer `/fkadmin start`. `/fkadmin next` avance du stade courant au suivant, jusqu’à la fin après la mort subite.
 - Relancer la commande du même jeu pour rejoindre sa session en cours. Après deux minutes sans joueur, Velocity commence le nettoyage. `playtest.py logs` affiche les journaux. `playtest.py stop` arrête la pile et supprime ses volumes, y compris les profils de test.
 
 La pile interactive publie le port Java sur `127.0.0.1`. Les vérifications Bedrock, les files et les combats entre joueurs se font sur la pile habituelle de qualification.
+
+### Ce que vérifie le smoke test
+
+Après la construction d’un lot, `python -B tools/ops/smoke_test.py <tag-UTC>` démarre une pile Docker temporaire. Le script attend que Velocity réponde et que le lobby et les deux mini-jeux signalent leur disponibilité. Il vérifie le rechargement des langues, simule un retour de partie en attente puis prêt, et contrôle le nettoyage des conteneurs et volumes. Les journaux du test restent sous `.runtime/smoke`. La jouabilité, les menus et le parcours solo se vérifient avec de vrais clients.

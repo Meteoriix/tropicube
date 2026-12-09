@@ -183,7 +183,7 @@ Velocity awaits each ranked party leader’s connection result and retries faile
 
 ## Test instances and in-game queue status
 
-Velocity reuses Docker creation and lobby return for `TEST` instances. The whitelist is saved with the instance on creation. Velocity admits only the owner on the development stack. Lobby, the Velocity selector, and queues exclude test instances. The minigames suppress result persistence and its effects on ratings, progression, and rewards.
+Velocity reuses Docker creation and lobby return for `TEST` instances. The whitelist is saved with the instance on creation. Velocity admits only the owner with administrator permission while the feature is enabled. Each Velocity proxy allows one test instance at a time, subject to Docker limits and maintenance drains. Lobby, the Velocity selector, and queues exclude test instances. The minigames suppress result persistence and its effects on ratings, progression, and rewards. Kit and kingdom choices and the SheepWars hotbar layout stay in session memory. After reconnecting to the network, resume the test from the lobby with the test command.
 
 Velocity owns `matchmaking:phase:<uuid>`. Each replacement is an atomic `SET` with a TTL. The 150-second preparation stage requires a matching queue reservation. A transfer expires after 15 seconds and has a unique token. Completion uses compare-and-delete to clear only the corresponding transfer. Lobby reads both keys off the Paper thread and renders the indicator in Games and the scoreboard. A reservation on its own means the player is queued.
 

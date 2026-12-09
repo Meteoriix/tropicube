@@ -7,12 +7,12 @@ general:
   player-only: "<tc><red>Cette commande est réservée aux joueurs."
 
 proxy:
-  solo-disabled: "<yellow>Le test solo est disponible en jeu sur la pile de développement.</yellow>"
+  solo-disabled: "<yellow>Le test solo doit être activé sur Velocity et lancé en jeu.</yellow>"
   solo-usage: "<gray>Utilisation · /tropi test sheepwars, fallenkingdoms ou stop</gray>"
   solo-working: "<yellow>Demande de test solo en cours…</yellow>"
   solo-joined: "<green>Instance de test rejointe.</green>"
   solo-stopped: "<green>Instance de test arrêtée.</green>"
-  solo-failed: "<red>Action indisponible. Démarre depuis le lobby et arrête le test en cours pour changer de jeu.</red>"
+  solo-failed: "<red>Test indisponible. Vérifie la maintenance, la capacité et la session en cours. Démarre une nouvelle session depuis le lobby.</red>"
   diagnostic-template: "<gray>{template} | Docker {creating} | attente Paper {waiting} | prêts {ready} | échecs création {create_failed} | dernier/moy. {last_ms}/{average_ms} ms | transferts {pending_transfers} en cours, {transfers} réussis, {transfer_failed} échoués</gray>"
 # Connection / whitelist
   whitelist: "<tc><red>Ce serveur est en liste blanche."

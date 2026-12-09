@@ -80,7 +80,7 @@ public class TropiServerManager {
         startHealthChecker();
         scheduler.scheduleWithFixedDelay(this::retryPendingRemovals, 15, 15, TimeUnit.SECONDS);
         scheduler.scheduleWithFixedDelay(this::reconcileGameReturns, 1, 3, TimeUnit.SECONDS);
-        if (soloTestsEnabled()) scheduler.scheduleWithFixedDelay(this::expireSoloTests, 15, 15, TimeUnit.SECONDS);
+        scheduler.scheduleWithFixedDelay(this::expireSoloTests, 15, 15, TimeUnit.SECONDS);
         scheduler.scheduleAtFixedRate(() -> {
             try {
                 processRankedQueues();
@@ -555,6 +555,11 @@ public class TropiServerManager {
             if (session != null && (session.stopping || !session.templateId.equals(templateId)))
                 return CompletableFuture.completedFuture(false);
             if (session == null) {
+                // A creation owns the slot before Docker registers the instance and until cleanup.
+                if (soloTests.values().stream().anyMatch(test -> !test.instance.isDone())
+                        || activeInstances.values().stream().anyMatch(instance -> instance.getMode() == InstanceMode.TEST)
+                        || pendingRemovals.values().stream().anyMatch(instance -> instance.getMode() == InstanceMode.TEST))
+                    return CompletableFuture.completedFuture(false);
                 if (owner.getCurrentServer().flatMap(connection -> getInstanceByName(connection.getServerInfo().getName()))
                         .filter(instance -> "LOBBY".equalsIgnoreCase(instance.getServerType())).isEmpty())
                     return CompletableFuture.completedFuture(false);

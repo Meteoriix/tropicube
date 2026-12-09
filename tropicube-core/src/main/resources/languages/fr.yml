@@ -119,6 +119,7 @@ commands:
 
 # SheepWars
 sw:
+  test-preferences-unavailable: "<yellow>Les réglages de maîtrise et de résumé sont indisponibles en test solo.</yellow>"
   summary-mode-test: "<aqua>Test solo</aqua>"
   sheep-pass-guide: "<yellow>Accroupis-toi et utilise le mouton sur un allié proche pour le lui passer."
   sheep-pass-cooldown: "<yellow>Passe disponible dans {seconds} s."

@@ -13,6 +13,7 @@ import fr.tropicube.docker.client.RedisManager;
 import fr.tropicube.docker.model.PlayerSessionKeys;
 import fr.tropicube.docker.model.PlayerIdentityKeys;
 import fr.tropicube.docker.model.SecuritySessionKeys;
+import fr.tropicube.docker.model.InstanceMode;
 import fr.tropicube.docker.model.ServerInstance;
 import fr.tropicube.velocity.TropicubeVelocity;
 import fr.tropicube.velocity.managers.TropiServerManager;
@@ -70,7 +71,8 @@ public class PlayerConnectionListener {
         if (rejoinInstanceId != null) {
             String selectedInstance = rejoinInstanceId;
             serverManager.getInstanceById(selectedInstance)
-                    .filter(instance -> instance.getStatus() == ServerInstance.Status.GAME_PLAYING)
+                    .filter(instance -> instance.getMode() != InstanceMode.TEST
+                            && instance.getStatus() == ServerInstance.Status.GAME_PLAYING)
                     .ifPresent(instance ->
                 plugin.getServer().getServer(instance.getServerName()).ifPresent(srv -> {
                     event.setInitialServer(srv);
@@ -137,14 +139,16 @@ public class PlayerConnectionListener {
         // Active games share one reconnect marker; the legacy SheepWars marker remains readable.
         if (instanceId != null) {
             ServerInstance instance = redisManager.getInstance(instanceId);
-            if (instance != null && instance.getStatus() == ServerInstance.Status.GAME_PLAYING
+            if (instance != null && instance.getMode() != InstanceMode.TEST
+                    && instance.getStatus() == ServerInstance.Status.GAME_PLAYING
                     && !"LOBBY".equalsIgnoreCase(instance.getServerType())) {
                 redisManager.set("game:rejoin:" + player.getUniqueId(), instanceId, 300);
             }
         }
         if (instanceId != null && redisManager.exists("sw:game-started:" + instanceId)) {
             ServerInstance instance = redisManager.getInstance(instanceId);
-            if (instance != null && "SHEEPWARS".equalsIgnoreCase(instance.getServerType())) {
+            if (instance != null && instance.getMode() != InstanceMode.TEST
+                    && "SHEEPWARS".equalsIgnoreCase(instance.getServerType())) {
                 redisManager.set("sw:rejoin:" + player.getUniqueId(), instanceId, 300);
                 logger.debug(MessageStyle.log("SHEEPWARS", "<dark_gray>" + "Rejoin stocké pour {} (instance {})"), player.getUsername(), instanceId);
             }
@@ -160,13 +164,14 @@ public class PlayerConnectionListener {
     public void onServerPreConnect(ServerPreConnectEvent event) {
         String serverName = event.getOriginalServer().getServerInfo().getName();
         serverManager.getInstanceByName(serverName).ifPresent(instance -> {
-            boolean testUnavailable = instance.getMode() == fr.tropicube.docker.model.InstanceMode.TEST
+            boolean testUnavailable = instance.getMode() == InstanceMode.TEST
                     && (!TropiServerManager.soloTestsEnabled()
+                        || !event.getPlayer().hasPermission("tropicube.admin")
                         || !instance.getStatus().acceptsGameUpdates()
                         || instance.getStatus() == ServerInstance.Status.GAME_ENDING);
             if (testUnavailable || (instance.isWhitelisted()
                     && !instance.isWhitelistedPlayer(event.getPlayer().getUniqueId())
-                    && (instance.getMode() == fr.tropicube.docker.model.InstanceMode.TEST
+                    && (instance.getMode() == InstanceMode.TEST
                         || !event.getPlayer().hasPermission("tropicube.bypass.whitelist")))) {
                 event.setResult(ServerPreConnectEvent.ServerResult.denied());
                 event.getPlayer().sendMessage(lm.getComponent(event.getPlayer().getUniqueId(), "proxy.whitelist"));

@@ -12,9 +12,33 @@ from unittest.mock import patch
 
 import tropicube_ops as ops
 import windows_task
+import smoke_test
 
 
 class OperationsTest(unittest.TestCase):
+    def test_isolated_stacks_do_not_inherit_the_main_stack_solo_flag(self):
+        def compose(*args, **kwargs):
+            if args[1] == "compose":
+                env = kwargs["env"]
+                self.assertNotIn("TROPICUBE_SOLO_TESTS", env)
+                return json.dumps({"networks": {}, "volumes": {}, "services": {
+                    service: {"environment": {"TROPICUBE_SOLO_TESTS": "false"}}
+                    for service in ("mysql", "redis", "velocity", "docker-proxy")
+                }})
+            return 'docker:\n  network: "tropicube-net"'
+
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"TROPICUBE_SOLO_TESTS": "true"}):
+            stage = Path(temporary)
+            with patch.object(smoke_test, "command", side_effect=compose):
+                for interactive in (False, True):
+                    smoke_test.prepare_stack("smoke-isolated", stage, "20261209-000000", interactive=interactive)
+                    velocity = json.loads((stage / "compose.json").read_text())["services"]["velocity"]
+                    env = velocity["environment"]
+                    self.assertEqual(str(interactive).lower(), env["TROPICUBE_SOLO_TESTS"])
+                    if interactive:
+                        self.assertEqual("true", env["TROPICUBE_PRIVATE_BACKEND_PORTS"])
+                        self.assertEqual("127.0.0.1", velocity["ports"][0]["host_ip"])
+
     @unittest.skipUnless(os.name == "nt", "Windows deployment regression")
     def test_windows_deploy_recovers_java_home_from_path(self):
         powershell = shutil.which("pwsh") or shutil.which("powershell")

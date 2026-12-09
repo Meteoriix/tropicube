@@ -3,6 +3,7 @@ package fr.tropicube.sheepwars.player;
 import fr.tropicube.core.util.MessageStyle;
 import fr.tropicube.core.managers.DatabaseManager;
 import fr.tropicube.sheepwars.TropicubeSheepwars;
+import fr.tropicube.sheepwars.competitive.SheepWarsMode;
 import org.bukkit.entity.Player;
 
 import java.sql.*;
@@ -18,6 +19,7 @@ public class PlayerDataManager {
 
     private final TropicubeSheepwars plugin;
     private final DatabaseManager db;
+    private final boolean persistPreferences;
     private final Map<UUID, SheepwarsPlayerProfile> profileCache = new ConcurrentHashMap<>();
     private final Map<UUID, HotbarLayout> layoutCache = new ConcurrentHashMap<>();
     private final Map<UUID, Long> loadTokens = new ConcurrentHashMap<>();
@@ -29,6 +31,7 @@ public class PlayerDataManager {
     public PlayerDataManager(TropicubeSheepwars plugin, DatabaseManager db) {
         this.plugin = plugin;
         this.db = db;
+        this.persistPreferences = plugin.getGameManager().getMode() != SheepWarsMode.TEST;
     }
 
     public CompletableFuture<SheepwarsPlayerProfile> loadPlayer(Player player) {
@@ -88,6 +91,7 @@ public class PlayerDataManager {
 
     /** Persists a profile to the database asynchronously (upsert). */
     public void saveKit(SheepwarsPlayerProfile profile) {
+        if (!persistPreferences) return;
         CompletableFuture.runAsync(() -> persistKit(profile), executor)
                 .exceptionally(error -> {
                     plugin.getLogger().log(Level.SEVERE, MessageStyle.log("sw", "DATA", "<red>Erreur sauvegarde joueur " + profile.username()), error);
@@ -146,6 +150,7 @@ public class PlayerDataManager {
     /** Saves a validated choice asynchronously; the cache applies it immediately. */
     public void updateLayout(UUID uuid, HotbarLayout layout) {
         layoutCache.put(uuid, layout);
+        if (!persistPreferences) return;
         CompletableFuture.runAsync(() -> db.executeUpdate(
                 "INSERT INTO tropicube_sheepwars_hotbar_preferences "
                         + "(player_uuid, sword_slot, bow_slot, arrow_slot, sheep_slot) VALUES (?, ?, ?, ?, ?) "
@@ -173,7 +178,7 @@ public class PlayerDataManager {
         loadTokens.clear();
         layoutCache.clear();
         layoutSaveExecutor.shutdown();
-        profileCache.values().forEach(profile -> executor.execute(() -> persistKit(profile)));
+        if (persistPreferences) profileCache.values().forEach(profile -> executor.execute(() -> persistKit(profile)));
         profileCache.clear();
         executor.shutdown();
         try {

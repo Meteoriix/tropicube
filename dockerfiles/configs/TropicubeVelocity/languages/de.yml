@@ -7,12 +7,12 @@ general:
   player-only: "<tc><red>Dieser Befehl ist nur für Spieler."
 
 proxy:
-  solo-disabled: "<yellow>Der Solotest ist im Spiel in der Entwicklungsumgebung verfügbar.</yellow>"
+  solo-disabled: "<yellow>Solotests müssen auf Velocity aktiviert und im Spiel gestartet werden.</yellow>"
   solo-usage: "<gray>Verwendung · /tropi test sheepwars, fallenkingdoms oder stop</gray>"
   solo-working: "<yellow>Deine Solotest-Anfrage wird verarbeitet…</yellow>"
   solo-joined: "<green>Testinstanz betreten.</green>"
   solo-stopped: "<green>Testinstanz beendet.</green>"
-  solo-failed: "<red>Aktion nicht verfügbar. Starte den Test in der Lobby und beende den laufenden Test, um das Spiel zu wechseln.</red>"
+  solo-failed: "<red>Test nicht verfügbar. Prüfe Wartung, Kapazität und laufende Sitzung. Starte neue Sitzungen in der Lobby.</red>"
   diagnostic-template: "<gray>{template} | Docker {creating} | wartet auf Paper {waiting} | bereit {ready} | Startfehler {create_failed} | zuletzt/Ø {last_ms}/{average_ms} ms | Transfers {pending_transfers} aktiv, {transfers} erfolgreich, {transfer_failed} fehlgeschlagen</gray>"
   whitelist: "<tc><red>Dieser Server hat eine Whitelist."
   server-shutdown: "<tc><yellow>Dein Server wird heruntergefahren. Übertragung zur Lobby..."

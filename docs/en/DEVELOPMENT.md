@@ -108,6 +108,10 @@ Before implementing a minigame design, read the full design, inspect the existin
 
 ## Playtest a minigame solo
 
+On the main stack, set `TROPICUBE_SOLO_TESTS=true` in Compose’s `.env` and apply the lot using the [release procedure](DEPLOYMENT.md). Connect to your usual lobby with an administrator account and use the commands below. The network uses its active images. Release new minigame code before trying it on that network.
+
+### Local stack alternative
+
 Build a local image lot with `pwsh -File deploy.ps1 -SkipRestart` on Windows or `./deploy.sh --skip-restart` on Linux. Start the test lobby. The launcher reuses a running stack or selects the latest complete local lot. You can also pass a UTC image tag explicitly.
 
 ```powershell
@@ -120,8 +124,14 @@ Connect Minecraft Java to the displayed address. After your first connection, gr
 python -B tools/ops/playtest.py grant YourUsername
 ```
 
+### In-game commands
+
 - Run `/tropi test sheepwars` from the lobby. Choose the map and kit in the host menu and start. A stationary target spawns at the opposing team's spawn. It supports damage that applies to entities. Player-only interactions require multiple clients.
 - Run `/tropi test stop` to return to the lobby and clean up the instance. Run `/tropi test fallenkingdoms`, select a map, kit, and kingdom, then run `/fkadmin start`. Use `/fkadmin next` to advance one phase at a time, including ending the session after sudden death.
 - Repeat the same game command to join its existing session. Velocity starts cleanup after two minutes without a player. `playtest.py logs` displays logs. `playtest.py stop` stops the stack and removes its volumes, including test profiles.
 
 The interactive stack publishes its Java port on `127.0.0.1`. Use the usual qualification stack for Bedrock, queues, and multiplayer combat checks.
+
+### What the smoke test checks
+
+After building a lot, `python -B tools/ops/smoke_test.py <UTC-tag>` starts a temporary Docker stack. It waits for Velocity to respond and for Lobby and both minigames to report readiness. It checks language reload, simulates a game-return handoff going from pending to ready, and checks container and volume cleanup. Logs stay under `.runtime/smoke`. Use real clients to check gameplay, menus, and the solo workflow.

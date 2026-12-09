@@ -6,6 +6,8 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ### 2026-12-09
 
+- Permet aux administrateurs de lancer un test solo depuis le lobby du réseau après activation explicite. Les résultats et les réglages de mini-jeu restent éphémères.
+
 - Ajoute une pile locale interactive et les tests solo privés pour SheepWars et Fallen Kingdoms.
 - Expose les étapes de démarrage et le bilan des transferts par template dans `/netdiag`. Affiche la file, la préparation et le transfert dans Jeux et le scoreboard.
 - Ajoute une chasse coopérative aux balises dans **Social → Groupe**.

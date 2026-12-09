@@ -5,6 +5,7 @@ import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.Player;
 import fr.tropicube.docker.model.ServerInstance;
 import fr.tropicube.language.PlaceholderValues;
+import fr.tropicube.velocity.managers.MaintenanceManager;
 import fr.tropicube.velocity.managers.TropiServerManager;
 import fr.tropicube.velocity.managers.VelocityLanguageManager;
 import net.kyori.adventure.text.Component;
@@ -19,12 +20,14 @@ public class TropiAdminCommand implements SimpleCommand {
 
     private final TropiServerManager manager;
     private final VelocityLanguageManager lm;
+    private final MaintenanceManager maintenance;
 
     private static final String PERMISSION = "tropicube.admin";
 
-    public TropiAdminCommand(TropiServerManager manager, VelocityLanguageManager lm) {
+    public TropiAdminCommand(TropiServerManager manager, VelocityLanguageManager lm, MaintenanceManager maintenance) {
         this.manager = manager;
         this.lm = lm;
+        this.maintenance = maintenance;
     }
 
     @Override
@@ -67,6 +70,11 @@ public class TropiAdminCommand implements SimpleCommand {
             return;
         }
         boolean stopping = action.equals("stop");
+        var template = manager.getTemplates().get(action);
+        if (!stopping && (template == null || maintenance.blocksTemplate(action, template.getServerType()))) {
+            source.sendMessage(lm.getComponent(source, "proxy.solo-failed"));
+            return;
+        }
         source.sendMessage(lm.getComponent(source, "proxy.solo-working"));
         var result = stopping ? manager.stopSoloTest(player.getUniqueId()) : manager.joinSoloTest(player, action);
         result.whenComplete((success, error) -> source.sendMessage(lm.getComponent(source,
@@ -270,6 +278,8 @@ public class TropiAdminCommand implements SimpleCommand {
         source.sendMessage(lm.getComponent(source, "proxy.admin-help-templates"));
         source.sendMessage(lm.getComponent(source, "proxy.admin-help-maintenance"));
         source.sendMessage(lm.getComponent(source, "proxy.admin-help-reload"));
+        if (TropiServerManager.soloTestsEnabled() && source instanceof Player)
+            source.sendMessage(lm.getComponent(source, "proxy.solo-usage"));
         source.sendMessage(lm.getComponent(source, "proxy.admin-footer"));
     }
 

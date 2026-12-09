@@ -6,6 +6,8 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-12-09
 
+- Allow administrators to launch one solo test from the main network lobby after opt-in. Test results and minigame settings stay ephemeral.
+
 - Add an interactive local stack and private solo testing for SheepWars and Fallen Kingdoms.
 - Report startup stages and transfer outcomes per template in `/netdiag`. Show queue, preparation, and transfer status in Games and the scoreboard.
 - Add a cooperative beacon hunt under **Social → Party**.

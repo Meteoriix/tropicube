@@ -49,6 +49,7 @@ def prepare_stack(project, stage, tag, *, interactive=False, backend_port_offset
             service["image"] = "tropicube-velocity:" + tag
             if interactive:
                 service["environment"]["TROPICUBE_SOLO_TESTS"] = "true"
+                service["environment"]["TROPICUBE_PRIVATE_BACKEND_PORTS"] = "true"
                 service["ports"] = [{"host_ip": "127.0.0.1", "target": 25577, "protocol": "tcp"}]
     source = command("docker", "run", "--rm", "--entrypoint", "cat",
                      "tropicube-velocity:" + tag,

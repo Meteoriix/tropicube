@@ -3,6 +3,7 @@ package fr.tropicube.sheepwars.command;
 import fr.tropicube.sheepwars.TropicubeSheepwars;
 import fr.tropicube.sheepwars.competitive.KitMasteryBranch;
 import fr.tropicube.sheepwars.competitive.SheepWarsProgressionService;
+import fr.tropicube.sheepwars.competitive.SheepWarsMode;
 import fr.tropicube.sheepwars.player.PlayerKit;
 import fr.tropicube.sheepwars.util.LangHelper;
 import org.bukkit.Bukkit;
@@ -31,6 +32,11 @@ public final class SheepWarsCommand implements CommandExecutor {
                                 Math.round(view.rating().value()), Math.round(view.rating().uncertainty()),
                                 view.rating().placementsRemaining()));
                     }));
+            return true;
+        }
+        if (plugin.getGameManager().getMode() == SheepWarsMode.TEST
+                && (args[0].equalsIgnoreCase("mastery") || args[0].equalsIgnoreCase("summary"))) {
+            player.sendMessage(LangHelper.component(player, "sw.test-preferences-unavailable"));
             return true;
         }
         if (args[0].equalsIgnoreCase("mastery") && args.length == 2) {

@@ -112,6 +112,7 @@ commands:
 
 # SheepWars
 sw:
+  test-preferences-unavailable: "<yellow>Los ajustes de maestría y resumen no están disponibles en las pruebas en solitario.</yellow>"
   summary-mode-test: "<aqua>Prueba en solitario</aqua>"
   sheep-pass-guide: "<yellow>Agáchate y usa la oveja sobre un aliado cercano para pasársela."
   sheep-pass-cooldown: "<yellow>Podrás pasar una oveja en {seconds} s."

@@ -112,6 +112,7 @@ commands:
 
 # SheepWars
 sw:
+  test-preferences-unavailable: "<yellow>Mastery and summary settings are unavailable during solo tests.</yellow>"
   summary-mode-test: "<aqua>Solo test</aqua>"
   sheep-pass-guide: "<yellow>Crouch and use the sheep on a nearby teammate to pass it."
   sheep-pass-cooldown: "<yellow>Pass available in {seconds} s."

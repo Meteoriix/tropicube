@@ -425,6 +425,10 @@ Le manifeste d'activation indique la phase et la classe de l'erreur. En cas de `
 
 Construire avec `-OnlyImages -SkipRestart` sous Windows ou `--only-images --skip-restart` sous Linux. Python 3.11+ vérifie le cache Paper et les empreintes des passerelles, puis écrit le manifeste du lot sous `candidates/` dans le répertoire d’état ops. Exécuter `python -B tools/ops/smoke_test.py <lot>` sur la pile isolée et `python -B tools/ops/integration_tests.py` pour la restauration MySQL et le redémarrage Redis RDB/AOF. Conserver les identifiants des images précédentes et les sauvegardes pour le rollback. Le manifeste relève aussi les paramètres de téléchargement du proxy actif pour restaurer le même binaire Velocity. Pour un ancien lot, retrouver ces paramètres dans sa configuration avant le rollback. Le lot candidat utilise Minecraft 26.3, Paper 273, Velocity 4.3.1 build 45, Geyser 2.12.1 build 1317, Floodgate 2.2.5 build 141, MySQL 9.7.4.1 et Redis 8.10.3. Vérifier les connexions Java et Bedrock et les transitions de partie avant toute activation en production.
 
+## Tests solo depuis la pile principale
+
+Livrer Velocity et les backends du même lot. Pour activer les tests sur le réseau, définir `TROPICUBE_SOLO_TESTS=true` dans son `.env` avant l’activation normale. Les administrateurs utilisent ensuite le lobby du réseau. Les nouveaux backends de test restent sur le réseau Docker privé et leurs données de monde sont éphémères. Les services Redis et MySQL du réseau fournissent les profils existants.
+
 ## Pile interactive de test
 
 Le lanceur reprend le modèle du contrôle Docker isolé et crée un projet, des réseaux et des volumes dédiés. Il génère ses propres secrets à partir du modèle `.env.example`. Seul le port Java de Velocity est publié sur la boucle locale. Les ports Paper et RCON restent internes au réseau Docker. Le nettoyage cible uniquement les ressources de ce projet. [Mode d’emploi](DEVELOPMENT.md#tester-seul-un-mini-jeu)

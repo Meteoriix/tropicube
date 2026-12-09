@@ -493,14 +493,15 @@ public class DockerManager implements Closeable {
             // --- Configuring port bindings ---
             ExposedPort exposedMinecraft = ExposedPort.tcp(25565); // Port Minecraft standard
             Ports portBindings = new Ports();
-            if (publishHostPorts) portBindings.bind(exposedMinecraft, Ports.Binding.bindIpAndPort("127.0.0.1", port));
+            boolean publishInstancePorts = publishHostPorts && instance.getMode() != InstanceMode.TEST;
+            if (publishInstancePorts) portBindings.bind(exposedMinecraft, Ports.Binding.bindIpAndPort("127.0.0.1", port));
 
             List<ExposedPort> exposedPorts = new ArrayList<>();
             exposedPorts.add(exposedMinecraft);
 
             if (rconEnabled) {
                 ExposedPort exposedRcon = ExposedPort.tcp(RCON_INTERNAL_PORT);
-                if (publishHostPorts) portBindings.bind(exposedRcon, Ports.Binding.bindIpAndPort("127.0.0.1", rconPort));
+                if (publishInstancePorts) portBindings.bind(exposedRcon, Ports.Binding.bindIpAndPort("127.0.0.1", rconPort));
                 exposedPorts.add(exposedRcon);
             }
 

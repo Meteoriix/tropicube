@@ -957,6 +957,7 @@ public final class GameSession {
                 Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(2), Duration.ofMillis(500))));
     }
     private void persistPreference(UUID playerId) {
+        if (plugin.isSoloTest()) return;
         preferences.save(playerId, new FallenKingdomsPreferenceService.Preference(
                 kitPreferences.get(playerId), kingdomPreferences.get(playerId))).exceptionally(failure -> {
             plugin.getLogger().log(java.util.logging.Level.WARNING, "Préférence FK non persistée pour " + playerId, failure); return null;

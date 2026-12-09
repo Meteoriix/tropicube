@@ -111,6 +111,6 @@ Use `python3 tools/ops/tropicube_ops.py backup`, `diagnose`, `verify-backup <dir
 
 ## Solo testing and per-template diagnostics
 
-On the local test stack, moderator level 3 and above grants access to `/tropi test sheepwars`, `/tropi test fallenkingdoms`, and `/tropi test stop`. Start a new session from the lobby or run the same game command to rejoin its existing session. In solo Fallen Kingdoms, the host can advance a phase with `/fkadmin next`. [Start the test stack](DEVELOPMENT.md#playtest-a-minigame-solo)
+With `TROPICUBE_SOLO_TESTS=true`, moderator level 3 and above grants access to `/tropi test sheepwars`, `/tropi test fallenkingdoms`, and `/tropi test stop`. Start a new session from the lobby or run the same game command to rejoin its existing session. In solo Fallen Kingdoms, the host can advance a phase with `/fkadmin next`. [Playtest from the network](DEVELOPMENT.md#playtest-a-minigame-solo)
 
 `/netdiag` shows pending Docker creations, servers waiting for Paper, successful and failed starts, the latest and mean time to readiness, and proxy-managed transfer outcomes per template. Velocity resets these counters when it restarts.

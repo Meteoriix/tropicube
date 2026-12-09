@@ -8,6 +8,7 @@ import com.velocitypowered.api.event.connection.PreLoginEvent;
 import com.velocitypowered.api.event.player.ServerPreConnectEvent;
 import com.velocitypowered.api.event.proxy.ProxyPingEvent;
 import com.velocitypowered.api.proxy.ProxyServer;
+import fr.tropicube.docker.model.InstanceMode;
 import fr.tropicube.docker.model.ServerTemplate;
 import fr.tropicube.velocity.managers.ConnectionRateLimiter;
 import fr.tropicube.velocity.managers.MaintenanceManager;
@@ -81,8 +82,9 @@ public final class OperationsListener {
 
     @Subscribe
     public void onServerPreConnect(ServerPreConnectEvent event) {
-        if (event.getPlayer().hasPermission("tropicube.maintenance.bypass")) return;
+        boolean bypass = event.getPlayer().hasPermission("tropicube.maintenance.bypass");
         servers.getInstanceByName(event.getOriginalServer().getServerInfo().getName())
+                .filter(instance -> instance.getMode() == InstanceMode.TEST || !bypass)
                 .filter(maintenance::blocks)
                 .ifPresent(instance -> event.setResult(ServerPreConnectEvent.ServerResult.denied()));
     }
