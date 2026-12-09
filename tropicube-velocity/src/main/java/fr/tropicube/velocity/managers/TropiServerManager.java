@@ -291,7 +291,7 @@ public class TropiServerManager {
                 template.setId(key.toString());
                 template.setName(node.node("name").getString(key.toString()));
                 template.setDockerImage(node.node("image").getString("itzg/minecraft-server:latest"));
-                template.setServerType(node.node("type").getString("SURVIVAL").toUpperCase());
+                template.setServerType(node.node("type").getString("SURVIVAL").toUpperCase(Locale.ROOT));
                 template.setGameType(node.node("game-type").getString(template.getServerType()).toUpperCase(Locale.ROOT));
                 String gameFormat = node.node("game-format").getString();
                 template.setGameFormat(gameFormat == null || gameFormat.isBlank() ? null : gameFormat.trim());

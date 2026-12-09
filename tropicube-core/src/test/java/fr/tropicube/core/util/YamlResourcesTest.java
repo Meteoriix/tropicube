@@ -604,33 +604,6 @@ class YamlResourcesTest {
     }
 
     @Test
-    void localizedHelpCatalogCoversEveryRegisteredCommandFamily() {
-        List<String> categories = List.of("general", "games", "social", "profile", "staff");
-        List<String> commands = List.of(
-                "help", "lobby", "spawn", "lang", "languages", "money", "vip",
-                "msg", "reply", "ignore", "globalchat", "report",
-                "play", "quickplay", "competitive", "server", "queue", "replay",
-                "replayconfirm", "rejoin", "whitelist", "sheepwars",
-                "friend", "party", "pc", "clan", "profile", "center", "missions",
-                "notifications", "settings", "nick", "fly", "2fa", "staff", "staffchat",
-                "reports", "kick", "mute", "unmute", "warn", "history", "ban", "tempban",
-                "unban", "privacy", "find", "send", "pull", "maintenance", "announce",
-                "networkdiag", "eco", "rank", "level", "tropicube", "coreadmin");
-
-        for (String language : List.of("fr", "en", "es", "de")) {
-            YamlConfiguration config = YamlConfiguration.loadConfiguration(
-                    Path.of("src/main/resources/languages", language + ".yml").toFile());
-            String catalog = config.getString("help.header", "") + categories.stream()
-                    .flatMap(category -> config.getStringList("help." + category).stream())
-                    .reduce("", (left, right) -> left + '\n' + right);
-            for (String command : commands) {
-                assertTrue(catalog.contains("/" + command),
-                        () -> "Commande /" + command + " absente de l'aide " + language);
-            }
-        }
-    }
-
-    @Test
     void localizedHelpUsesOneDetailedLinePerPrimaryCommand() {
         Map<String, List<String>> commandsByCategory = Map.of(
                 "general", List.of("help", "lobby", "spawn", "lang", "languages", "money", "vip",
@@ -693,14 +666,6 @@ class YamlResourcesTest {
             Path deployedFile = deployed.resolve(language + ".yml");
             assertDoesNotThrow(() -> assertEquals(-1L, Files.mismatch(bundledFile, deployedFile),
                     "Le fichier déployé doit être une copie exacte pour " + language));
-            assertEquals(leafKeys(bundledFile), leafKeys(deployedFile),
-                    "Clés déployées différentes pour " + language);
-            Map<String, Object> bundledValues = leafValues(bundledFile);
-            Map<String, Object> deployedValues = leafValues(deployedFile);
-            for (String key : bundledValues.keySet()) {
-                assertEquals(bundledValues.get(key), deployedValues.get(key),
-                        "Traduction déployée différente pour " + language + ": " + key);
-            }
         }
     }
 
@@ -797,14 +762,6 @@ class YamlResourcesTest {
         String updatedText = Files.readString(disk);
         assertFalse(updatedText.contains("buttons: {}"));
         assertTrue(updatedText.contains("# No buttons in the former one-row menu."));
-    }
-
-    private static Set<String> leafKeys(Path file) {
-        YamlConfiguration config = YamlConfiguration.loadConfiguration(file.toFile());
-        Set<String> result = new HashSet<>();
-        for (String key : config.getKeys(true))
-            if (!config.isConfigurationSection(key)) result.add(key);
-        return result;
     }
 
     private static Map<String, Object> leafValues(Path file) {

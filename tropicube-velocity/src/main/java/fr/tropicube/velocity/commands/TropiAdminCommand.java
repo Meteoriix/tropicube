@@ -45,7 +45,7 @@ public class TropiAdminCommand implements SimpleCommand {
             return;
         }
 
-        switch (args[0].toLowerCase()) {
+        switch (args[0].toLowerCase(Locale.ROOT)) {
             case "list" -> handleList(source);
             case "start" -> handleStart(source, args);
             case "stop" -> handleStop(source, args);
@@ -292,7 +292,7 @@ public class TropiAdminCommand implements SimpleCommand {
             return actions;
         }
         if (args.length >= 2) {
-            return switch (args[0].toLowerCase()) {
+            return switch (args[0].toLowerCase(Locale.ROOT)) {
                 case "test" -> TropiServerManager.soloTestsEnabled() && args.length == 2
                         ? filterInstanceNameSuggestions(List.of("sheepwars", "fallenkingdoms", "stop"), args[1])
                         : List.of();

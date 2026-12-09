@@ -6,6 +6,7 @@ import fr.tropicube.velocity.managers.TropiServerManager;
 import fr.tropicube.velocity.util.MessageStyle;
 
 import java.time.Duration;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -34,7 +35,7 @@ public final class MaintenanceCommand implements SimpleCommand {
             return;
         }
         String scope = args[0];
-        switch (args[1].toLowerCase()) {
+        switch (args[1].toLowerCase(Locale.ROOT)) {
             case "on" -> enable(invocation, scope, args);
             case "off" -> {
                 maintenance.disable(scope);

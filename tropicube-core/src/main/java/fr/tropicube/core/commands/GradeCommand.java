@@ -35,7 +35,7 @@ public class GradeCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        switch (args[0].toLowerCase()) {
+        switch (args[0].toLowerCase(Locale.ROOT)) {
             case "list" -> {
                 sender.sendMessage(lm.getComponentForLang(lang(sender), "grade.list-header"));
                 pm.getAllGrades().values().stream()
@@ -48,13 +48,13 @@ public class GradeCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(lm.getComponentForLang(lang(sender), "commands.grade-set-usage"));
                     return true;
                 }
-                if (!pm.getAllGrades().containsKey(args[2].toUpperCase())) {
+                if (!pm.getAllGrades().containsKey(args[2].toUpperCase(Locale.ROOT))) {
                     sender.sendMessage(lm.getComponentForLang(lang(sender), "grade.invalid", args[2]));
                     return true;
                 }
                 if (sender instanceof Player sPlayer) {
                     int senderLevel = pm.getModLevel(sPlayer.getUniqueId());
-                    int targetLevel = pm.getAllGrades().get(args[2].toUpperCase()).defaultModLevel();
+                    int targetLevel = pm.getAllGrades().get(args[2].toUpperCase(Locale.ROOT)).defaultModLevel();
                     if (targetLevel >= senderLevel) {
                         sender.sendMessage(lm.getComponentForLang(lang(sender), "grade.no-downgrade"));
                         return true;
@@ -72,10 +72,10 @@ public class GradeCommand implements CommandExecutor, TabCompleter {
                 String targetName = args[1];
                 Player online = plugin.getServer().getPlayer(targetName);
                 UUID onlineUuid = online == null ? null : online.getUniqueId();
-                String gradeName = args[2].toUpperCase();
+                String gradeName = args[2].toUpperCase(Locale.ROOT);
                 String language = lang(sender);
                 long gradeDuration = duration;
-                var g = pm.getAllGrades().get(args[2].toUpperCase());
+                var g = pm.getAllGrades().get(args[2].toUpperCase(Locale.ROOT));
                 CommandAsync.run(plugin, sender, language, () -> {
                     UUID target = onlineUuid != null ? onlineUuid
                             : plugin.getPlayerDataManager().getUuidByName(targetName).orElse(null);
@@ -146,7 +146,7 @@ public class GradeCommand implements CommandExecutor, TabCompleter {
 
     private List<String> filter(List<String> options, String prefix) {
         return options.stream()
-                .filter(s -> s.toLowerCase().startsWith(prefix.toLowerCase()))
+                .filter(s -> s.toLowerCase(Locale.ROOT).startsWith(prefix.toLowerCase(Locale.ROOT)))
                 .sorted()
                 .collect(Collectors.toList());
     }

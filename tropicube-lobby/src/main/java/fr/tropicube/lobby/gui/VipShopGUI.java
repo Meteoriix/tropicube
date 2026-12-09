@@ -111,7 +111,7 @@ public class VipShopGUI {
             if (owned) ib.glow(player);
             inv.setItem(GRADE_SLOTS[i], ib.build());
 
-            String normalized = entry.gradeKey().toLowerCase().replace('_', '-');
+            String normalized = entry.gradeKey().toLowerCase(Locale.ROOT).replace('_', '-');
             inv.setItem(ACTIVE_SLOTS[i], new ItemBuilder(Material.LIME_DYE)
                     .name(LangHelper.get(player, "lobby.shop-active-name"))
                     .lore(LangHelper.getList(player, "lobby.shop-active-" + normalized))
@@ -207,11 +207,11 @@ public class VipShopGUI {
 
             Material material = Material.PAPER;
             if (materialName != null) {
-                try { material = Material.valueOf(materialName.toUpperCase()); }
+                try { material = Material.valueOf(materialName.toUpperCase(Locale.ROOT)); }
                 catch (IllegalArgumentException _) {}
             }
 
-            String perksKey = "lobby.vip-perks-" + gradeKey.toLowerCase().replace('_', '-');
+            String perksKey = "lobby.vip-perks-" + gradeKey.toLowerCase(Locale.ROOT).replace('_', '-');
             List<String> advantages = LangHelper.getList(player, perksKey);
 
             result.add(new ShopEntry(
@@ -229,8 +229,8 @@ public class VipShopGUI {
         // Uses DB-consistent grade names (VIP_PLUS, not VIP+).
         List<String> order = List.of("JOUEUR", "VIP", "VIP_PLUS", "PREMIUM",
                                      "HELPER", "MODERATEUR", "ADMIN", "OWNER");
-        int cur = order.indexOf(currentGrade.toUpperCase());
-        int tgt = order.indexOf(targetGrade.toUpperCase());
+        int cur = order.indexOf(currentGrade.toUpperCase(Locale.ROOT));
+        int tgt = order.indexOf(targetGrade.toUpperCase(Locale.ROOT));
         return cur >= 0 && tgt >= 0 && cur >= tgt;
     }
 
@@ -265,9 +265,9 @@ public class VipShopGUI {
                 throw new IllegalArgumentException("vip-shop.entries exige grade-key et price");
             }
             int price = number.intValue();
-            if (!keys.add(key.toUpperCase())) throw new IllegalArgumentException("Grade boutique dupliqué : " + key);
+            if (!keys.add(key.toUpperCase(Locale.ROOT))) throw new IllegalArgumentException("Grade boutique dupliqué : " + key);
             if (price <= previousPrice) throw new IllegalArgumentException("Les prix de grades doivent être strictement croissants");
-            if (!lobby.getCore().getPermissionManager().getAllGrades().containsKey(key.toUpperCase())) {
+            if (!lobby.getCore().getPermissionManager().getAllGrades().containsKey(key.toUpperCase(Locale.ROOT))) {
                 throw new IllegalArgumentException("Grade boutique inconnu dans Core : " + key);
             }
             previousPrice = price;

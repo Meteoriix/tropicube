@@ -1,5 +1,6 @@
 package fr.tropicube.core.commands;
 
+import java.util.Locale;
 import fr.tropicube.core.TropicubeCore;
 import fr.tropicube.core.util.CommandAsync;
 import org.bukkit.command.Command;
@@ -25,7 +26,7 @@ public class TropicubeAdminPaperCommand implements CommandExecutor {
             sender.sendMessage(lm.getComponentForLang(lang(sender), "commands.tropiadmin-usage"));
             return true;
         }
-        switch (args[0].toLowerCase()) {
+        switch (args[0].toLowerCase(Locale.ROOT)) {
             case "reload" -> {
                 plugin.reloadConfig();
                 lm.reload();

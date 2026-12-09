@@ -6,6 +6,7 @@ import com.velocitypowered.api.util.GameProfile;
 import fr.tropicube.velocity.managers.NickManager;
 import fr.tropicube.velocity.managers.VelocityLanguageManager;
 
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -129,7 +130,7 @@ public class NickCommand implements SimpleCommand {
         String[] args = invocation.arguments();
         if (args.length <= 1) {
             String partial = args.length == 1 ? args[0] : "";
-            if ("off".startsWith(partial.toLowerCase()))
+            if ("off".startsWith(partial.toLowerCase(Locale.ROOT)))
                 return CompletableFuture.completedFuture(List.of("off"));
         }
         return CompletableFuture.completedFuture(List.of());

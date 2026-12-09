@@ -7,6 +7,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
+import java.util.Locale;
 import java.util.List;
 
 /** Displays the localized command catalog shared by every Paper backend. */
@@ -24,7 +25,7 @@ public final class HelpCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(plugin.getLanguageManager().getComponentForLang("fr", "general.player-only"));
             return true;
         }
-        String category = args.length == 0 ? "general" : args[0].toLowerCase();
+        String category = args.length == 0 ? "general" : args[0].toLowerCase(Locale.ROOT);
         if (!CATEGORIES.contains(category)) {
             player.sendMessage(plugin.getLanguageManager().getComponent(player.getUniqueId(), "help.usage"));
             return true;
@@ -46,6 +47,6 @@ public final class HelpCommand implements CommandExecutor, TabCompleter {
         if (args.length != 1) return List.of();
         return CATEGORIES.stream().filter(category -> !category.equals("staff")
                         || sender.hasPermission("tropicube.staff") || sender.hasPermission("tropicube.admin"))
-                .filter(category -> category.startsWith(args[0].toLowerCase())).toList();
+                .filter(category -> category.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
     }
 }

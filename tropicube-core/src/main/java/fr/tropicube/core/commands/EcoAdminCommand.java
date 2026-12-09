@@ -9,6 +9,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jspecify.annotations.NonNull;
 
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,7 +68,7 @@ public class EcoAdminCommand implements CommandExecutor {
         }
 
         String targetName = args[1];
-        String action = args[0].toLowerCase();
+        String action = args[0].toLowerCase(Locale.ROOT);
         if (!List.of("set", "add", "remove").contains(action) || amount == 0 && !action.equals("set")) {
             sender.sendMessage(lm.getComponentForLang(lang(sender),
                     action.equals("set") ? "economy.invalid-action" : "general.invalid-amount"));

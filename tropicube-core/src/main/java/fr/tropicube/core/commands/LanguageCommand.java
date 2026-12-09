@@ -1,5 +1,6 @@
 package fr.tropicube.core.commands;
 
+import java.util.Locale;
 import fr.tropicube.core.TropicubeCore;
 import fr.tropicube.core.managers.LanguageManager;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -32,7 +33,7 @@ public class LanguageCommand implements CommandExecutor {
             return true;
         }
 
-        String langCode = args[0].toLowerCase();
+        String langCode = args[0].toLowerCase(Locale.ROOT);
         if (!LanguageManager.SUPPORTED_LANGUAGES.contains(langCode)) {
             player.sendMessage(lm.getComponent(player.getUniqueId(), "language.invalid",
                     String.join(", ", LanguageManager.SUPPORTED_LANGUAGES)));
