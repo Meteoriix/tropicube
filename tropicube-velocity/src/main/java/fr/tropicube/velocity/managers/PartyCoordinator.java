@@ -218,7 +218,8 @@ public final class PartyCoordinator {
     private void warpFollowers(UUID leaderId, String instanceId, PartySnapshot party) {
         ServerInstance instance = servers.getInstanceById(instanceId).orElse(null);
         Player leader = proxy.getPlayer(leaderId).orElse(null);
-        if (instance == null || leader == null) return;
+        if (instance == null || leader == null
+                || instance.getMode() == fr.tropicube.docker.model.InstanceMode.TEST) return;
 
         Set<Player> followers = new HashSet<>();
         for (PartyMember member : party.followers()) {

@@ -7,6 +7,13 @@ general:
   player-only: "<tc><red>This command is for players only."
 
 proxy:
+  solo-disabled: "<yellow>Solo testing is available in-game on the development stack.</yellow>"
+  solo-usage: "<gray>Usage · /tropi test sheepwars, fallenkingdoms or stop</gray>"
+  solo-working: "<yellow>Processing your solo test request…</yellow>"
+  solo-joined: "<green>Joined the test instance.</green>"
+  solo-stopped: "<green>The test instance stopped.</green>"
+  solo-failed: "<red>Action unavailable. Start a test from the lobby and stop the current test to switch games.</red>"
+  diagnostic-template: "<gray>{template} | Docker {creating} | awaiting Paper {waiting} | ready {ready} | creation failures {create_failed} | last/avg {last_ms}/{average_ms} ms | transfers {pending_transfers} pending, {transfers} succeeded, {transfer_failed} failed</gray>"
   whitelist: "<tc><red>This server is whitelisted."
   server-shutdown: "<tc><yellow>Your server is shutting down. Transferring to lobby..."
   transfer-failed: "<tc><red>The server connection failed. Please try again."

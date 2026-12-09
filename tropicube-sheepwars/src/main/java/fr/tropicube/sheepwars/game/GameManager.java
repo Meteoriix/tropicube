@@ -76,6 +76,7 @@ public class GameManager {
     private SheepDeliverySchedule sheepDeliverySchedule;
     private int countdown;
     private int gameTime;
+    private org.bukkit.entity.LivingEntity testTarget;
     private long gameStartedAt;
     private final GlowingEntities glowingEntities;
     private final TeamPowerUpManager teamPowerUpManager;
@@ -286,7 +287,8 @@ public class GameManager {
             gamePlayer.setConnected(false);
             return;
         }
-        if (state != GameState.PLAYING || !mode.ranked() || !gamePlayer.isAlive() || plugin.isShuttingDown()) {
+        if (state != GameState.PLAYING || (!mode.ranked() && mode != SheepWarsMode.TEST)
+                || !gamePlayer.isAlive() || plugin.isShuttingDown()) {
             removePlayer(player);
             return;
         }
@@ -294,6 +296,7 @@ public class GameManager {
         gamePlayer.setDisconnectLocation(player.getLocation());
         gamePlayer.captureDisconnectState(player);
         disableGlowingFor(gamePlayer);
+        if (mode == SheepWarsMode.TEST) return;
         String id = instanceId;
         UUID playerId = player.getUniqueId();
         if (id != null && !id.isBlank()) io.run(() -> plugin.getRedisManager().set(
@@ -608,6 +611,16 @@ public class GameManager {
             shuffledSpawns.put(team, list);
             spawnIndex.put(team, 0);
         }
+        if (mode == SheepWarsMode.TEST) {
+            GameTeam playerTeam = players.values().iterator().next().getTeam();
+            GameTeam opposite = playerTeam == GameTeam.RED ? GameTeam.BLUE : GameTeam.RED;
+            Location location = shuffledSpawns.get(opposite).getFirst();
+            testTarget = location.getWorld().spawn(location, org.bukkit.entity.Pig.class, target -> {
+                target.setAI(false);
+                target.setPersistent(false);
+                target.setRemoveWhenFarAway(false);
+            });
+        }
 
         // Teleport each player to their team's spawn
         for (GamePlayer gp : players.values()) {
@@ -901,6 +914,10 @@ public class GameManager {
         if (state != GameState.PLAYING) return;
         int redAlive = getAliveTeamPlayers(GameTeam.RED).size();
         int blueAlive = getAliveTeamPlayers(GameTeam.BLUE).size();
+        if (mode == SheepWarsMode.TEST) {
+            if (redAlive + blueAlive == 0) endGame(null);
+            return;
+        }
 
         if (redAlive == 0 && blueAlive == 0) {
             endGame(null);
@@ -915,12 +932,20 @@ public class GameManager {
         if (state != GameState.PLAYING) return;
         state = GameState.ENDING;
         clearCombatEffects();
+        removeTestTarget();
         updateInstanceStatus(ServerInstance.Status.GAME_ENDING);
 
         if (currentTask != null) currentTask.cancel();
         cancelReconnectTasks();
         sheepDeliverySchedule = null;
         teamPowerUpManager.stop();
+        if (mode == SheepWarsMode.TEST) {
+            if (instanceId != null) io.run(() -> {
+                plugin.getRedisManager().delete("sw:game-started:" + instanceId);
+                plugin.getRedisManager().requestGameReturn(instanceId, true);
+            });
+            return;
+        }
 
         List<SheepWarsProgressionService.Participant> resultSnapshot = players.values().stream()
                 .filter(player -> player.getTeam() != null)
@@ -1053,6 +1078,7 @@ public class GameManager {
 
     /** Returns the validated minimum player count required to start. */
     public int getMinPlayers() {
+        if (mode == SheepWarsMode.TEST) return 1;
         if (mode.ranked()) return mode.minimumPlayers();
         return PlayerLimitPolicy.minimum(plugin.getConfig().getInt("default-settings.min-players", 2),
                 getMaxPlayers());
@@ -1302,6 +1328,7 @@ public class GameManager {
         if (finishTask != null) finishTask.cancel();
         io.close();
         clearCombatEffects();
+        removeTestTarget();
         if (currentTask != null) currentTask.cancel();
         currentTask = null;
         cancelReconnectTasks();
@@ -1314,6 +1341,12 @@ public class GameManager {
         players.clear();
         glowingEntities.disable();
         if (plugin.getSheepManager() != null) plugin.getSheepManager().reset();
+    }
+
+    private void removeTestTarget() {
+        if (testTarget == null) return;
+        testTarget.remove();
+        testTarget = null;
     }
 
     private void cancelReconnectTasks() {

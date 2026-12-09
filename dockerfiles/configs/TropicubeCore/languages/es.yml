@@ -112,6 +112,7 @@ commands:
 
 # SheepWars
 sw:
+  summary-mode-test: "<aqua>Prueba en solitario</aqua>"
   sheep-pass-guide: "<yellow>Agáchate y usa la oveja sobre un aliado cercano para pasársela."
   sheep-pass-cooldown: "<yellow>Podrás pasar una oveja en {seconds} s."
   sheep-pass-full: "<yellow>Tu aliado no puede llevar otra oveja."
@@ -439,6 +440,25 @@ season:
   reward-badge-radiant: "Insignia Radiante"
 
 lobby:
+  queue-phase-waiting: "<gray>En cola</gray>"
+  queue-phase-preparing: "<yellow>Preparando servidor</yellow>"
+  queue-phase-transferring: "<aqua>Transfiriendo</aqua>"
+  hunt-menu: "<aqua>Búsqueda de balizas</aqua>"
+  hunt-leave-menu: "<red>Salir de la búsqueda</red>"
+  hunt-leave-lore: "<gray>Haz clic para salir de la búsqueda de tu grupo.</gray>"
+  hunt-start-lore: "<gray>Haz clic para iniciar la búsqueda con tu grupo en este lobby.</gray>"
+  hunt-leader-only: "<yellow>Solo el líder del grupo puede iniciar la búsqueda.</yellow>"
+  hunt-checking: "<gray>Comprobando el grupo…</gray>"
+  hunt-need-party: "<yellow>Debe haber al menos dos miembros del grupo en este lobby.</yellow>"
+  hunt-already-running: "<yellow>Tu grupo ya tiene una búsqueda en curso.</yellow>"
+  hunt-started: "<aqua>Encontrad juntos las {total} balizas. Seguid la flecha hacia la baliza más cercana.</aqua>"
+  hunt-found: "<green>Baliza encontrada · {found}/{total}</green>"
+  hunt-hint: "<aqua>{found}/{total} balizas · {direction} {distance} bloques</aqua>"
+  hunt-complete: "<green>¡Tu grupo encontró todas las balizas!</green>"
+  hunt-expired: "<yellow>Se agotó el tiempo de la búsqueda.</yellow>"
+  hunt-ended: "<yellow>La búsqueda terminó porque quedaban menos de dos participantes.</yellow>"
+  hunt-left: "<gray>Saliste de la búsqueda de balizas.</gray>"
+  sb-queue-phase: "  {queue_phase}"
   game-public-empty: "<gray>No hay partidas públicas para este filtro"
   game-server-preparing: "<tc><yellow>Preparando un servidor para <white>{game}</white>…"
   game-connecting: "<tc><yellow>Conectando a <white>{game}</white>…"
@@ -1251,6 +1271,7 @@ cosmetics:
   name-crystal: "<aqua>Cristal"
   name-tropical: "<aqua>Melodía tropical"
 fk:
+  solo-phase-advanced: "<green>Fase siguiente activada.</green>"
   convoy-open: "<tc><gold>Hay una caja en {x}, {y}, {z}. Interactúa con ella y llévala a tu base. Las chispas señalan a quien la lleva."
   convoy-dropped: "<tc><yellow>La caja ha caído en {x}, {y}, {z}."
   convoy-picked-up: "<tc><aqua>Lleva la caja a tu base en los {seconds} s restantes."

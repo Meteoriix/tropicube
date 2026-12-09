@@ -14,10 +14,56 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def command(*args, timeout=120):
-    result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+def command(*args, timeout=120, env=None):
+    result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=timeout, env=env)
     if result.returncode: raise RuntimeError(f"{args[0]} failed (exit {result.returncode}); test logs retained privately")
     return result.stdout.strip()
+
+
+def compose_command(project, stage):
+    return ["docker", "compose", "--env-file", ".env.example", "-p", project, "-f", str(stage / "compose.json")]
+
+
+def prepare_stack(project, stage, tag, *, interactive=False, backend_port_offset=10000):
+    """Render a separate Compose project and its Velocity configuration."""
+    # Discard production settings inherited from the shell before resolving the model.
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    keys = set(re.findall(r"(?m)^([A-Z][A-Z_0-9]*)=", example))
+    env = {key: value for key, value in os.environ.items()
+           if key.upper() not in keys and not key.upper().startswith("COMPOSE_")}
+    for key in ("MYSQL_ROOT_PASSWORD", "MYSQL_PASSWORD", "REDIS_PASSWORD", "RCON_PASSWORD", "FORWARDING_SECRET"):
+        env[key] = uuid.uuid4().hex + uuid.uuid4().hex
+    env["TOTP_MASTER_KEY"] = base64.b64encode(os.urandom(32)).decode()
+    spec = json.loads(command("docker", "compose", "--env-file", ".env.example",
+                              "config", "--format", "json", env=env))
+    spec["name"] = project
+    for name, network in spec["networks"].items(): network["name"] = project + "-" + name
+    for name, volume in spec["volumes"].items(): volume["name"] = project + "-" + name
+    services = {name: spec["services"][name] for name in ("mysql", "redis", "docker-proxy", "velocity")}
+    spec["services"] = services
+    for name, service in services.items():
+        service["container_name"] = project + "-" + name
+        service.pop("build", None)
+        service.pop("ports", None)
+        if name == "velocity":
+            service["image"] = "tropicube-velocity:" + tag
+            if interactive:
+                service["environment"]["TROPICUBE_SOLO_TESTS"] = "true"
+                service["ports"] = [{"host_ip": "127.0.0.1", "target": 25577, "protocol": "tcp"}]
+    source = command("docker", "run", "--rm", "--entrypoint", "cat",
+                     "tropicube-velocity:" + tag,
+                     "/opt/tropicube/server/plugins/tropicube-velocity/config.yml") + "\n"
+    source = source.replace('network: "tropicube-net"', 'network: "' + project + '-tropicube-net"')
+    source = source.replace('container-prefix: "tropicube"', 'container-prefix: "' + project + '"')
+    source = source.replace(":latest", ":" + tag)
+    # Dynamic backend bindings use a dedicated range; refuse a collision rather than stopping anything.
+    source = re.sub(r"(?m)(^\s+(?:port-range-start|port-range-end|rcon-port-range-start|rcon-port-range-end|port-min|port-max):\s+)(\d+)",
+                    lambda match: match[1] + str(int(match[2]) + backend_port_offset), source)
+    (stage / "config.yml").write_text(source, encoding="utf-8")
+    services["velocity"].setdefault("volumes", []).append({"type": "bind", "source": str(stage / "config.yml"),
+            "target": "/opt/tropicube/server/plugins/tropicube-velocity/config.yml", "read_only": True})
+    (stage / "compose.json").write_text(json.dumps(spec), encoding="utf-8")
+    return compose_command(project, stage)
 
 
 def main():
@@ -43,34 +89,7 @@ def main():
     private.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=project, dir=private) as temporary:
         stage = Path(temporary)
-        # Only demonstration values enter the isolated stack. Production .env is never read.
-        spec = json.loads(command("docker", "compose", "--env-file", ".env.example", "config", "--format", "json"))
-        spec["name"] = project
-        for name, network in spec["networks"].items(): network["name"] = project + "-" + name
-        for name, volume in spec["volumes"].items(): volume["name"] = project + "-" + name
-        services = {name: spec["services"][name] for name in ("mysql", "redis", "docker-proxy", "velocity")}
-        spec["services"] = services
-        for name, service in services.items():
-            service["container_name"] = project + "-" + name
-            service.pop("build", None)
-            service.pop("ports", None)
-            if name == "velocity":
-                service["image"] = "tropicube-velocity:" + args.tag
-                service["environment"]["TOTP_MASTER_KEY"] = base64.b64encode(os.urandom(32)).decode()
-        source = command("docker", "run", "--rm", "--entrypoint", "cat",
-                         "tropicube-velocity:" + args.tag,
-                         "/opt/tropicube/server/plugins/tropicube-velocity/config.yml") + "\n"
-        source = source.replace('network: "tropicube-net"', 'network: "' + project + '-tropicube-net"')
-        source = source.replace('container-prefix: "tropicube"', 'container-prefix: "' + project + '"')
-        source = source.replace(":latest", ":" + args.tag)
-        # Dynamic backend bindings use a dedicated range; refuse a collision rather than stopping anything.
-        source = re.sub(r"(?m)(^\s+(?:port-range-start|port-range-end|rcon-port-range-start|rcon-port-range-end|port-min|port-max):\s+)(\d+)",
-                        lambda match: match[1] + str(int(match[2]) + 10000), source)
-        (stage / "config.yml").write_text(source, encoding="utf-8")
-        services["velocity"].setdefault("volumes", []).append({"type": "bind", "source": str(stage / "config.yml"),
-                "target": "/opt/tropicube/server/plugins/tropicube-velocity/config.yml", "read_only": True})
-        (stage / "compose.json").write_text(json.dumps(spec), encoding="utf-8")
-        compose = ["docker", "compose", "-p", project, "-f", str(stage / "compose.json")]
+        compose = prepare_stack(project, stage, args.tag)
         logs = private / (project + ".log")
         backend_logs = {}
         try:

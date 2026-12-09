@@ -164,3 +164,7 @@ The release manifest records the failed phase and error class. After `failed_bef
 ### Candidate qualification
 
 Build with `-OnlyImages -SkipRestart` on Windows or `--only-images --skip-restart` on Linux. Python 3.11+ verifies the Paper cache and bridge checksums and writes the candidate manifest under `candidates/` in the operations state directory. Run `python -B tools/ops/smoke_test.py <lot>` in an isolated stack and `python -B tools/ops/integration_tests.py` for the MySQL restore and Redis RDB/AOF restart. Preserve the previous image IDs and backups for rollback. A release manifest also records the running proxy’s runtime selectors, so rollback can restore the same Velocity binary. For a legacy release, recover these selectors from its configuration before rollback. The candidate uses Minecraft 26.3, Paper 273, Velocity 4.3.1 build 45, Geyser 2.12.1 build 1317, Floodgate 2.2.5 build 141, MySQL 9.7.4.1 and Redis 8.10.3. Check Java and Bedrock login and game transitions before activating production.
+
+## Interactive test stack
+
+The launcher reuses the isolated Docker smoke-test model with a dedicated project, networks, and volumes. It generates independent secrets using `.env.example` as its starting point. Only Velocity's Java port is published on loopback. Paper and RCON ports stay inside Docker. Cleanup targets resources belonging to this project. [Playtest workflow](DEVELOPMENT.md#playtest-a-minigame-solo)

@@ -26,6 +26,13 @@ lobby:
   join-message: true
   welcome-message: "<tc><gray>Bienvenue <yellow>%player% <gray>! <dark_gray>(<green>%online%<gray>/<red>%max%<dark_gray>)"
 
+beacon-hunt:
+  enabled: true
+  radius-blocks: 3
+  duration-seconds: 300
+  # Horizontal [x, z] offsets from lobby.spawn.
+  offsets: [[14, 0], [0, 16], [-15, 3], [3, -18], [15, 16]]
+
 clans:
   # Private menu input expires after this delay (10..600 seconds).
   input-timeout-seconds: 120

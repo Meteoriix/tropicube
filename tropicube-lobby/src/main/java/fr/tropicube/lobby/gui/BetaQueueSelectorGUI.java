@@ -66,12 +66,14 @@ public final class BetaQueueSelectorGUI {
                     .build());
         }
 
-        String active = plugin.getLobbyServerManager().getActiveMatchmaking(player.getUniqueId()).orElse(null);
-        if (active != null) {
+        var status = plugin.getLobbyServerManager().getMatchmakingStatus(player.getUniqueId()).orElse(null);
+        if (status != null) {
+            String active = status.templateId();
             holder.inventory.setItem(CANCEL_SLOT, new ItemBuilder(Material.RED_DYE)
                     .name(LangHelper.get(player, "lobby.beta-cancel-name"))
                     .lore(LangHelper.get(player, "lobby.beta-cancel-lore",
-                            plainDisplayName(plugin, player, active)))
+                            plainDisplayName(plugin, player, active)),
+                            LangHelper.get(player, fr.tropicube.lobby.managers.LobbyServerManager.queuePhaseKey(status.phase())))
                     .build());
         }
         holder.inventory.setItem(BACK_SLOT, ItemBuilder.backButton(player));

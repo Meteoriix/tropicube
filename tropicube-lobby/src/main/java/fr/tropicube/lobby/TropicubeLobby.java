@@ -35,6 +35,8 @@ import java.util.logging.Level;
  */
 public class TropicubeLobby extends JavaPlugin {
 
+    private fr.tropicube.lobby.managers.PartyBeaconHunt beaconHunt;
+
     private static TropicubeLobby instance;
 
     private RedisManager redisManager;
@@ -94,8 +96,10 @@ public class TropicubeLobby extends JavaPlugin {
             fr.tropicube.lobby.gui.VipShopGUI.validateConfiguration(this);
             clanMenus = new fr.tropicube.lobby.gui.ClanMenuController(this);
             Bukkit.getPluginManager().registerEvents(clanMenus, this);
+            beaconHunt = new fr.tropicube.lobby.managers.PartyBeaconHunt(this);
+            Bukkit.getPluginManager().registerEvents(beaconHunt, this);
         } catch (IllegalArgumentException exception) {
-            getLogger().severe("Configuration Boutique invalide : " + exception.getMessage());
+            getLogger().severe("Configuration Lobby invalide : " + exception.getMessage());
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
@@ -145,6 +149,18 @@ public class TropicubeLobby extends JavaPlugin {
             if (message.startsWith("LOBBY:CREATE_HOST_EXISTS:")) {
                 String uuidStr = message.substring("LOBBY:CREATE_HOST_EXISTS:".length());
                 notifyPlayer(uuidStr, "lobby.host-already-exists");
+                return;
+            }
+            if (message.startsWith("LOBBY:MATCHMAKING_CHANGED:")) {
+                String rawId = message.substring("LOBBY:MATCHMAKING_CHANGED:".length());
+                try {
+                    var playerId = java.util.UUID.fromString(rawId);
+                    Bukkit.getScheduler().runTask(this, () -> {
+                        if (Bukkit.getPlayer(playerId) != null) scoreboardManager.refreshQueue(playerId);
+                    });
+                } catch (IllegalArgumentException ignored) {
+                    // Ignore older or malformed notifications. The normal refresh will read current state.
+                }
                 return;
             }
             // Format: "LOBBY:GAME_START_FAILED:<uuid>"
@@ -219,6 +235,7 @@ public class TropicubeLobby extends JavaPlugin {
         if (cosmeticEffects != null) cosmeticEffects.close();
         if (cosmeticMenus != null) cosmeticMenus.close();
         if (discoveryMenus != null) discoveryMenus.close();
+        if (beaconHunt != null) beaconHunt.close();
         if (core != null && core.getPlayerCenterMenu() != null) core.getPlayerCenterMenu().clearLobbyOpeners();
         if (getServer().getPluginManager().getPlugin("TropicubeCore") instanceof TropicubeCore corePlugin) corePlugin.backendStopped();
         getServer().getScheduler().cancelTasks(this);
@@ -270,6 +287,7 @@ public class TropicubeLobby extends JavaPlugin {
     }
     public LobbyServerManager getLobbyServerManager() { return lobbyServerManager; }
     public fr.tropicube.lobby.gui.GameDiscoveryMenus getDiscoveryMenus() { return discoveryMenus; }
+    public fr.tropicube.lobby.managers.PartyBeaconHunt getBeaconHunt() { return beaconHunt; }
     public fr.tropicube.lobby.gui.CosmeticMenus getCosmeticMenus() { return cosmeticMenus; }
     public fr.tropicube.lobby.cosmetic.CosmeticEffects getCosmeticEffects() { return cosmeticEffects; }
     public GuiManager getGuiManager() { return guiManager; }

@@ -6,6 +6,9 @@ Ce document conserve les évolutions fonctionnelles, techniques et opérationnel
 
 ### 2026-12-09
 
+- Ajoute une pile locale interactive et les tests solo privés pour SheepWars et Fallen Kingdoms.
+- Expose les étapes de démarrage et le bilan des transferts par template dans `/netdiag`. Affiche la file, la préparation et le transfert dans Jeux et le scoreboard.
+- Ajoute une chasse coopérative aux balises dans **Social → Groupe**.
 - Ajoute en expérimentation la passe de mouton en partie personnalisée SheepWars et le convoi de ravitaillement Fallen Kingdoms sur Cactus. Les deux réglages sont désactivés par défaut.
 - Retrouve le JDK 25 dans le `PATH` lors du déploiement Windows si `JAVA_HOME` est absent ou invalide.
 

@@ -361,3 +361,9 @@ Les anciens fichiers reçoivent les défauts via la mise à jour habituelle. Les
 | Son | `tropical` / Mélodie tropicale | VIP ≥ 2 | minecraft:block.note_block.bell |
 
 Les prix représentent plusieurs missions quotidiennes de 35 à 50 unités et restent inférieurs au premier grade à 5 000. Un changement de catalogue nécessite un redémarrage de Core et Lobby dans le même lot. Les noms doivent exister dans les quatre langues locales : le démarrage refuse une entrée sans libellé. Garder les identifiants stables ; retirer une entrée suspend son rendu sans effacer les anciennes acquisitions/sélections. Le déséquipement de la catégorie reste possible même après ce retrait. Aucun nouveau pack, plugin tiers, commande ou variable d'environnement n'est requis.
+
+## Tests locaux et chasse aux balises
+
+`TROPICUBE_SOLO_TESTS=true` est injecté uniquement dans Velocity par le lanceur local. Les deux backends de test reçoivent `GAME_MODE=TEST` et l’UUID du propriétaire lors de leur création. Laisser cette variable absente dans les piles partagées.
+
+Le Lobby configure la chasse sous `beacon-hunt`. Elle est activée par défaut. `offsets` fournit de trois à huit paires entières `[x, z]` relatives au spawn du lobby, à 64 blocs au plus sur chaque axe. Les emplacements doivent être distincts et distants de plus de deux rayons. `radius-blocks` vaut 3 et accepte de 1 à 5 blocs. `duration-seconds` vaut 300 et accepte de 60 à 900 secondes. La proximité se calcule dans le plan horizontal dans le monde du lobby.

@@ -8,7 +8,8 @@ public enum InstanceMode {
     QUICK_PLAY,
     RANKED_4V4,
     RANKED_8V8,
-    CUSTOM;
+    CUSTOM,
+    TEST;
 
     /** Resolves a backward-compatible default from the template and host marker. */
     public static InstanceMode infer(String templateId, boolean customGame) {

@@ -2,6 +2,7 @@ package fr.tropicube.velocity.managers;
 
 import fr.tropicube.velocity.util.MessageStyle;
 import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
@@ -10,6 +11,7 @@ import fr.tropicube.docker.client.DockerManager;
 import fr.tropicube.docker.client.RedisManager;
 import com.google.gson.Gson;
 import fr.tropicube.docker.model.MatchmakingRequest;
+import fr.tropicube.docker.model.MatchmakingStatus;
 import fr.tropicube.docker.model.ServerInstance;
 import fr.tropicube.docker.model.InstanceMode;
 import fr.tropicube.docker.model.ServerTemplate;
@@ -52,6 +54,8 @@ public class TropiServerManager {
     private final Map<String, CompletableFuture<Boolean>> finishingGames = new ConcurrentHashMap<>();
     private final Set<String> returningGames = ConcurrentHashMap.newKeySet();
     private final Map<String, ServerInstance> pendingRemovals = new ConcurrentHashMap<>();
+    private final Map<UUID, SoloTestSession> soloTests = new ConcurrentHashMap<>();
+    private final Map<String, InstanceDiagnostics> diagnostics = new ConcurrentHashMap<>();
     // Scheduled executor for periodic tasks
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4);
 
@@ -76,6 +80,7 @@ public class TropiServerManager {
         startHealthChecker();
         scheduler.scheduleWithFixedDelay(this::retryPendingRemovals, 15, 15, TimeUnit.SECONDS);
         scheduler.scheduleWithFixedDelay(this::reconcileGameReturns, 1, 3, TimeUnit.SECONDS);
+        if (soloTestsEnabled()) scheduler.scheduleWithFixedDelay(this::expireSoloTests, 15, 15, TimeUnit.SECONDS);
         scheduler.scheduleAtFixedRate(() -> {
             try {
                 processRankedQueues();
@@ -106,12 +111,13 @@ public class TropiServerManager {
                     proxy.getPlayer(uuid).ifPresent(player ->
                             target.ifPresent(srv -> {
                                 redisManager.set("transfer:" + uuidStr, "1", 10);
-                                player.createConnectionRequest(srv).connect().whenComplete((result, error) -> {
-                                    if (error != null || result == null || !result.isSuccessful()) {
+                                trackTransfer(player, srv).whenComplete((result, error) -> {
+                                    boolean success = error == null && result != null && result.isSuccessful();
+                                    if (!success && !scheduler.isShutdown()) scheduler.execute(() -> {
                                         redisManager.delete("transfer:" + uuidStr);
                                         logger.warn(MessageStyle.log("PROXY", "<yellow>Échec du transfert de {} vers {}"),
                                                 player.getUsername(), srv.getServerInfo().getName(), error);
-                                    }
+                                    });
                                 });
                             }));
                 } catch (Exception e) {
@@ -417,6 +423,7 @@ public class TropiServerManager {
      */
     public CompletableFuture<ServerInstance> createServer(String templateId, String customName, boolean whitelisted,
                                                           Map<String, String> extraEnv) {
+        long startNanos = System.nanoTime();
         return CompletableFuture.supplyAsync(() -> {
             ServerTemplate template = templates.get(templateId);
             if (template == null) throw new IllegalArgumentException("Template introuvable : " + templateId);
@@ -445,7 +452,8 @@ public class TropiServerManager {
                 dockerManager.pullImageIfAbsent(template.getDockerImage());
                 instance = dockerManager.createServer(template, instanceId, serverName, whitelisted, extraEnv);
                 instance.setServerType(template.getServerType());
-                instance.setMode(resolveInstanceMode(template, extraEnv));
+                if (instance.getMode() != InstanceMode.TEST)
+                    instance.setMode(resolveInstanceMode(template, extraEnv));
 
                 activeInstances.put(instanceId, instance);
                 redisManager.saveInstance(instance);
@@ -463,7 +471,7 @@ public class TropiServerManager {
                     logger.error(MessageStyle.log("PROXY", "<red>Erreur création serveur {}"), serverName, e);
                 throw new RuntimeException(e);
             } finally {
-                if (pending.decrementAndGet() == 0) pendingCreations.remove(templateId, pending);
+                pending.decrementAndGet();
             }
         }, scheduler).thenCompose(instance -> waitForServerReady(instance).thenApply(_ -> {
             registerServerToVelocity(instance);
@@ -471,7 +479,172 @@ public class TropiServerManager {
                     instance.getInstanceId() + ":" + instance.getServerName() + ":" + instance.getServerType());
             logger.info(MessageStyle.log("PROXY", "<gray>Serveur démarré : {} (port {})"), instance.getServerName(), instance.getPort());
             return instance;
-        }));
+        })).whenComplete((instance, failure) -> {
+            if (templates.containsKey(templateId)) diagnostics.computeIfAbsent(templateId, id -> new InstanceDiagnostics())
+                    .creation(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos), failure == null);
+        });
+    }
+
+    private CompletableFuture<ConnectionRequestBuilder.Result> trackTransfer(Player player, RegisteredServer target) {
+        var instance = getInstanceByName(target.getServerInfo().getName()).orElse(null);
+        InstanceDiagnostics stats = instance == null ? null
+                : diagnostics.computeIfAbsent(instance.getTemplateId(), _ -> new InstanceDiagnostics());
+        if (stats != null) stats.startTransfer();
+        CompletableFuture<ConnectionRequestBuilder.Result> connection;
+        try {
+            connection = player.createConnectionRequest(target).connect();
+        } catch (RuntimeException error) {
+            connection = CompletableFuture.failedFuture(error);
+        }
+        return connection.whenComplete((result, error) -> {
+            if (stats != null) stats.finishTransfer(error == null && result != null && result.isSuccessful());
+        });
+    }
+
+    public record TemplateDiagnostic(String template, long creating, long waitingForPaper, long ready,
+                                     long creationFailures, long lastMillis, long averageMillis,
+                                     long transferring, long transfers, long transferFailures) {}
+
+    /** Returns active startup stages and operation counters without Docker or Redis calls. */
+    public List<TemplateDiagnostic> templateDiagnostics() {
+        return templates.keySet().stream().sorted().map(template -> {
+            var totals = diagnostics.getOrDefault(template, new InstanceDiagnostics()).snapshot();
+            AtomicInteger creating = pendingCreations.get(template);
+            long waiting = activeInstances.values().stream()
+                    .filter(instance -> template.equals(instance.getTemplateId()))
+                    .filter(instance -> instance.getStatus() == ServerInstance.Status.CREATING
+                            || instance.getStatus() == ServerInstance.Status.STARTING)
+                    .count();
+            return new TemplateDiagnostic(template, creating == null ? 0 : creating.get(), waiting, totals.ready(),
+                    totals.creationFailures(), totals.lastReadyMillis(), totals.averageReadyMillis(),
+                    totals.transferring(), totals.transferred(), totals.transferFailures());
+        }).toList();
+    }
+
+    public CompletableFuture<Long> probeRedis() {
+        return CompletableFuture.supplyAsync(() -> {
+            long started = System.nanoTime();
+            redisManager.getTemplatesJson();
+            return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        }, scheduler);
+    }
+
+    public static boolean soloTestsEnabled() {
+        return "true".equals(System.getenv("TROPICUBE_SOLO_TESTS"));
+    }
+
+    private static final class SoloTestSession {
+        private final String templateId;
+        private final CompletableFuture<ServerInstance> instance;
+        private CompletableFuture<Boolean> transfer;
+        private boolean stopping;
+
+        private SoloTestSession(String templateId, CompletableFuture<ServerInstance> instance) {
+            this.templateId = templateId;
+            this.instance = instance;
+        }
+    }
+
+    /** Starts a private session or reconnects its owner to the current session. */
+    public CompletableFuture<Boolean> joinSoloTest(Player owner, String templateId) {
+        if (!soloTestsEnabled() || !Set.of("sheepwars", "fallenkingdoms").contains(templateId))
+            return CompletableFuture.completedFuture(false);
+        UUID ownerId = owner.getUniqueId();
+        synchronized (soloTests) {
+            SoloTestSession session = findSoloTest(ownerId);
+            if (session != null && (session.stopping || !session.templateId.equals(templateId)))
+                return CompletableFuture.completedFuture(false);
+            if (session == null) {
+                if (owner.getCurrentServer().flatMap(connection -> getInstanceByName(connection.getServerInfo().getName()))
+                        .filter(instance -> "LOBBY".equalsIgnoreCase(instance.getServerType())).isEmpty())
+                    return CompletableFuture.completedFuture(false);
+                session = new SoloTestSession(templateId, createServer(templateId, null, true,
+                        Map.of("GAME_MODE", "TEST", "IS_HOST", "true", "HOST_UUID", ownerId.toString())));
+                soloTests.put(ownerId, session);
+            }
+            if (session.transfer != null && !session.transfer.isDone()) return session.transfer;
+            SoloTestSession current = session;
+            var origin = owner.getCurrentServer().map(ServerConnection::getServer);
+            session.transfer = session.instance.thenComposeAsync(instance -> {
+                synchronized (soloTests) {
+                    if (current.stopping || !owner.isActive()) return CompletableFuture.completedFuture(false);
+                    var target = proxy.getServer(instance.getServerName());
+                    var location = owner.getCurrentServer().map(ServerConnection::getServer);
+                    if (target.isEmpty() || !instance.getStatus().acceptsGameUpdates()
+                            || instance.getStatus() == ServerInstance.Status.GAME_ENDING)
+                        return CompletableFuture.completedFuture(false);
+                    if (location.equals(target)) return CompletableFuture.completedFuture(true);
+                    if (!location.equals(origin)) return CompletableFuture.completedFuture(false);
+                    return trackTransfer(owner, target.get())
+                            .handle((result, error) -> error == null && result != null && result.isSuccessful());
+                }
+            }, scheduler);
+            return session.transfer;
+        }
+    }
+
+    /** Stops an owner's session, including a creation that has not finished yet. */
+    public CompletableFuture<Boolean> stopSoloTest(UUID ownerId) {
+        synchronized (soloTests) {
+            SoloTestSession session = findSoloTest(ownerId);
+            if (session == null || session.stopping) return CompletableFuture.completedFuture(false);
+            session.stopping = true;
+            var transfer = session.transfer == null ? CompletableFuture.completedFuture(false) : session.transfer;
+            return transfer.handle((_, failure) -> null)
+                    .thenCompose(_ -> session.instance)
+                    .thenComposeAsync(instance -> finishGameServer(instance.getInstanceId()), scheduler)
+                    .whenComplete((stopped, failure) -> {
+                        synchronized (soloTests) {
+                            session.stopping = false;
+                            if (Boolean.TRUE.equals(stopped)) soloTests.remove(ownerId, session);
+                        }
+                    });
+        }
+    }
+
+    private SoloTestSession findSoloTest(UUID ownerId) {
+        SoloTestSession session = soloTests.get(ownerId);
+        if (session != null && (session.stopping || !session.instance.isDone())) return session;
+        if (session != null && !session.instance.isCompletedExceptionally()
+                && activeInstances.containsKey(session.instance.join().getInstanceId())) return session;
+        soloTests.remove(ownerId);
+        return activeInstances.values().stream()
+                .filter(instance -> instance.getMode() == InstanceMode.TEST && instance.isOnline())
+                .filter(instance -> instance.isWhitelistedPlayer(ownerId))
+                .findFirst().map(instance -> {
+                    var restored = new SoloTestSession(instance.getTemplateId(), CompletableFuture.completedFuture(instance));
+                    soloTests.put(ownerId, restored);
+                    return restored;
+                }).orElse(null);
+    }
+
+    private void expireSoloTests() {
+        try {
+            reconcileSoloTests();
+        } catch (RuntimeException error) {
+            logger.warn("Solo test cleanup will retry", error);
+        }
+    }
+
+    private void reconcileSoloTests() {
+        long cutoff = System.currentTimeMillis() / 1000 - 120;
+        activeInstances.values().stream()
+                .filter(instance -> instance.getMode() == InstanceMode.TEST && instance.isOnline())
+                .filter(instance -> !finishingGames.containsKey(instance.getInstanceId()))
+                .filter(instance -> emptySince.getOrDefault(instance.getInstanceId(), Long.MAX_VALUE) <= cutoff)
+                .filter(instance -> !hasConnectedPlayers(instance))
+                .forEach(instance -> finishGameServer(instance.getInstanceId()).exceptionally(error -> {
+                    logger.warn("Échec du nettoyage de l'instance de test {}", instance.getInstanceId(), error);
+                    return false;
+                }));
+        synchronized (soloTests) {
+            soloTests.entrySet().removeIf(entry -> {
+                SoloTestSession session = entry.getValue();
+                return !session.stopping && session.instance.isDone()
+                        && (session.instance.isCompletedExceptionally()
+                            || !activeInstances.containsKey(session.instance.join().getInstanceId()));
+            });
+        }
     }
 
     private void acceptMatchmakingRequest(String rawId) {
@@ -510,6 +683,7 @@ public class TropiServerManager {
         synchronized (matchmakingWaitlist) {
             matchmakingWaitlist.remove(playerId);
             rankedRequests.remove(playerId);
+            clearQueuePhase(playerId);
             redisManager.set("matchmaking:player:" + playerId, templateId, MatchmakingRequest.QUEUE_TTL_SECONDS);
             if (isRankedTemplate(templateId)) {
                 rankedRequests.put(playerId, Objects.requireNonNull(request));
@@ -551,6 +725,7 @@ public class TropiServerManager {
             if (batch.isEmpty()) return;
             rankedCreations.add(templateId);
             matchmakingWaitlist.remove(templateId, batch.stream().map(MatchmakingRequest::playerId).toList());
+            batch.forEach(request -> publishPreparing(templateId, request.playerId()));
         }
         CompletableFuture<ServerInstance> creation;
         try {
@@ -594,7 +769,7 @@ public class TropiServerManager {
                         finishRankedRequest(request, false);
                         continue;
                     }
-                    transfers.put(request, connectRankedLeader(instance, request.playerId()));
+                    transfers.put(request, connectMatchmaking(instance, request.playerId()));
                 } catch (RuntimeException failure) {
                     logger.warn("Transfert classé différé pour {}", request.playerId(), failure);
                     transfers.put(request, CompletableFuture.completedFuture(false));
@@ -627,16 +802,60 @@ public class TropiServerManager {
         }, scheduler);
     }
 
-    private CompletableFuture<Boolean> connectRankedLeader(ServerInstance instance, UUID leader) {
-        var player = proxy.getPlayer(leader);
+    private void publishPreparing(String templateId, UUID playerId) {
+        publishQueuePhase(playerId, templateId + ":PREPARING:-", 150);
+    }
+
+    private void publishQueuePhase(UUID playerId, String stage, int ttl) {
+        try {
+            redisManager.set(MatchmakingStatus.KEY_PREFIX + playerId, stage, ttl);
+            notifyQueuePhase(playerId);
+        } catch (RuntimeException error) {
+            logger.debug("Matchmaking status unavailable for {}", playerId, error);
+        }
+    }
+
+    private void clearQueuePhase(UUID playerId) {
+        try {
+            redisManager.delete(MatchmakingStatus.KEY_PREFIX + playerId);
+            notifyQueuePhase(playerId);
+        } catch (RuntimeException error) {
+            logger.debug("Matchmaking status unavailable for {}", playerId, error);
+        }
+    }
+
+    private void notifyQueuePhase(UUID playerId) {
+        redisManager.publishCommand("LOBBY", "MATCHMAKING_CHANGED:" + playerId);
+    }
+
+    private CompletableFuture<Boolean> connectMatchmaking(ServerInstance instance, UUID playerId) {
+        var player = proxy.getPlayer(playerId);
         var server = proxy.getServer(instance.getServerName());
         if (player.isEmpty() || server.isEmpty()) return CompletableFuture.completedFuture(false);
         if (player.get().getCurrentServer().map(connection -> connection.getServer().equals(server.get())).orElse(false)) {
             return CompletableFuture.completedFuture(true);
         }
-        redisManager.set("transfer:" + leader, "1", 10);
-        return player.get().createConnectionRequest(server.get()).connect()
-                .handle((result, failure) -> failure == null && result != null && result.isSuccessful());
+        String key = MatchmakingStatus.KEY_PREFIX + playerId;
+        String stage = instance.getTemplateId() + ":TRANSFERRING:" + UUID.randomUUID();
+        CompletableFuture<ConnectionRequestBuilder.Result> connection;
+        try {
+            redisManager.set("transfer:" + playerId, "1", 10);
+            publishQueuePhase(playerId, stage, 15);
+            connection = trackTransfer(player.get(), server.get());
+        } catch (RuntimeException error) {
+            connection = CompletableFuture.failedFuture(error);
+        }
+        return connection.handleAsync((result, failure) -> {
+                    boolean success = failure == null && result != null && result.isSuccessful();
+                    try {
+                        boolean owned = redisManager.deleteIfValueMatches(key, stage);
+                        if (!success && owned) redisManager.delete("transfer:" + playerId);
+                        if (owned) notifyQueuePhase(playerId);
+                    } catch (RuntimeException error) {
+                        logger.warn("Échec du nettoyage de l'état de transfert pour {}", playerId, error);
+                    }
+                    return success;
+                }, scheduler);
     }
 
     private void finishRankedRequest(MatchmakingRequest request, boolean completed) {
@@ -690,6 +909,7 @@ public class TropiServerManager {
         synchronized (matchmakingWaitlist) {
             rankedRequests.remove(playerId);
             redisManager.delete("matchmaking:player:" + playerId);
+            clearQueuePhase(playerId);
             redisManager.delete("sw:queue-since:" + playerId);
         }
     }
@@ -706,14 +926,28 @@ public class TropiServerManager {
 
     /** Returns the only classic creation in progress for this template, or starts one. */
     private CompletableFuture<ServerInstance> ensureMatchmakingCreation(String templateId) {
-        CompletableFuture<ServerInstance> creation = matchmakingCreations.getOrCreate(
-                templateId, () -> createServer(templateId, null, false, Collections.emptyMap()));
+        CompletableFuture<ServerInstance> creation;
+        synchronized (matchmakingWaitlist) {
+            matchmakingWaitlist.snapshot(templateId).forEach(id -> publishPreparing(templateId, id));
+            creation = matchmakingCreations.getOrCreate(
+                    templateId, () -> createServer(templateId, null, false, Collections.emptyMap()));
+        }
         creation.whenComplete((instance, error) -> {
             if (matchmakingCreations.remove(templateId, creation)) {
                 if (error != null) {
                     Throwable cause = error;
                     while (cause.getCause() != null) cause = cause.getCause();
                     if (cause instanceof fr.tropicube.docker.client.MemoryBudget.CapacityExceededException) {
+                        synchronized (matchmakingWaitlist) {
+                            matchmakingWaitlist.snapshot(templateId).forEach(id -> {
+                                try {
+                                    if (redisManager.deleteIfValueMatches(MatchmakingStatus.KEY_PREFIX + id,
+                                            templateId + ":PREPARING:-")) notifyQueuePhase(id);
+                                } catch (RuntimeException statusError) {
+                                    logger.debug("Matchmaking status unavailable for {}", id, statusError);
+                                }
+                            });
+                        }
                         memoryRetryTasks.removeIf(java.util.concurrent.Future::isDone);
                         if (!scheduler.isShutdown()) memoryRetryTasks.add(scheduler.schedule(() -> {
                             if (matchmakingWaitlist.hasPlayers(templateId)) ensureMatchmakingCreation(templateId);
@@ -751,8 +985,10 @@ public class TropiServerManager {
                 }
                 if (transferredPlayers < availableSlots) {
                     clearMatchmakingPlayer(playerId);
-                    redisManager.publishCommand(
-                            "PROXY", "CONNECT:" + playerId + ":" + instance.getServerName());
+                    connectMatchmaking(instance, playerId).whenComplete((success, error) -> {
+                        if (!Boolean.TRUE.equals(success) && !scheduler.isShutdown())
+                            scheduler.execute(() -> redisManager.publishCommand("LOBBY", "GAME_START_FAILED:" + playerId));
+                    });
                     transferredPlayers++;
                 } else {
                     matchmakingWaitlist.add(templateId, playerId);
@@ -1095,6 +1331,7 @@ public class TropiServerManager {
         emptySince.clear();
         lastHealthyAt.clear();
         pendingCreations.clear();
+        soloTests.clear();
         matchmakingCreations.clear();
         matchmakingWaitlist.clear();
         // Final sweep: removes any dynamic container still alive (startup in progress, crash, etc.).
@@ -1198,6 +1435,7 @@ public class TropiServerManager {
                                 - emptySince.getOrDefault(i.getInstanceId(), System.currentTimeMillis() / 1000)
                                 > template.getAutoStopDelay())
                         .filter(_ -> current > template.getMinInstances())
+                        .filter(i -> i.getMode() != InstanceMode.TEST)
                         .filter(this::canAutoStop)
                         .findFirst()
                         .ifPresent(i -> {

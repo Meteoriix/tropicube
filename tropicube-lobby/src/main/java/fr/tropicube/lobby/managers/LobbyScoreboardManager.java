@@ -1,5 +1,6 @@
 package fr.tropicube.lobby.managers;
 
+import fr.tropicube.docker.model.MatchmakingStatus;
 import fr.tropicube.lobby.TropicubeLobby;
 import fr.tropicube.lobby.gui.ServerTypeSelectorGUI;
 import fr.tropicube.lobby.utils.LangHelper;
@@ -72,6 +73,7 @@ public class LobbyScoreboardManager implements UiReloadParticipant {
         if (queued) {
             String gameName = ServerTypeSelectorGUI.displayType(player, queue.display().gameType());
             values.putComponent("queue", MessageStyle.component(queue.display().decorate(gameName)))
+                    .putComponent("queue_phase", LangHelper.component(player, QueueDisplay.phaseKey(queue.phase())))
                     .put("reserved_players", queue.reservedPlayers())
                     .put("max_players", queue.capacity())
                     .put("wait_seconds", queue.waitSeconds());
@@ -80,7 +82,9 @@ public class LobbyScoreboardManager implements UiReloadParticipant {
         int line = 15;
         for (ScoreboardTemplate.Line definition : template.lines(queued ? "queued" : "idle")) {
             Component display = definition.blank() ? Component.empty()
-                    : LangHelper.component(player, definition.key(), resolvedValues);
+                    : LangHelper.component(player, queued && "lobby.sb-queue-state".equals(definition.key())
+                            && (queue.phase() != MatchmakingStatus.Phase.QUEUED
+                                || queue.capacity() == 0) ? "lobby.sb-queue-phase" : definition.key(), resolvedValues);
             setLine(obj, line--, display);
         }
 
@@ -120,6 +124,7 @@ public class LobbyScoreboardManager implements UiReloadParticipant {
 
     public void clear(Player player) {
         UUID playerId = player.getUniqueId();
+        plugin.getLobbyServerManager().forgetMatchmakingStatus(playerId);
         boards.remove(playerId);
         balances.remove(playerId);
         balanceRefreshes.remove(playerId);
@@ -171,36 +176,44 @@ public class LobbyScoreboardManager implements UiReloadParticipant {
         });
     }
 
-    private void refreshQueue(UUID playerId) {
+    public void refreshQueue(UUID playerId) {
         if (!queueRefreshes.add(playerId)) return;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
                 plugin.getLobbyServerManager().refreshPlayerMatchmaking(playerId);
-                String templateId = plugin.getLobbyServerManager().getActiveMatchmaking(playerId).orElse(null);
-                if (templateId == null) {
+                var status = plugin.getLobbyServerManager().getMatchmakingStatus(playerId).orElse(null);
+                if (status == null) {
                     queueSnapshots.put(playerId, QueueSnapshot.none());
                     return;
                 }
+                String templateId = status.templateId();
                 var stats = plugin.getLobbyServerManager().getRankedStats(templateId).orElse(null);
                 long since = plugin.getLobbyServerManager().getMatchmakingSince(playerId);
                 long wait = since <= 0 ? 0 : Math.max(0, (System.currentTimeMillis() - since) / 1000);
                 QueueDisplay display = QueueDisplay.from(plugin.getLobbyServerManager().getTemplate(templateId).orElse(null));
-                queueSnapshots.put(playerId, new QueueSnapshot(templateId, display,
+                queueSnapshots.put(playerId, new QueueSnapshot(templateId, display, status.phase(),
                         stats == null ? 0 : stats.reservedPlayers(), stats == null ? 0 : stats.capacity(), wait));
             } finally {
                 queueRefreshes.remove(playerId);
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     Player online = Bukkit.getPlayer(playerId);
-                    if (online != null) setup(online);
+                    if (online != null) {
+                        setup(online);
+                        plugin.getDiscoveryMenus().refreshQueue(online);
+                    } else {
+                        queueSnapshots.remove(playerId);
+                        plugin.getLobbyServerManager().forgetMatchmakingStatus(playerId);
+                    }
                 });
             }
         });
     }
 
-    private record QueueSnapshot(String templateId, QueueDisplay display, int reservedPlayers, int capacity,
+    private record QueueSnapshot(String templateId, QueueDisplay display,
+                                 MatchmakingStatus.Phase phase, int reservedPlayers, int capacity,
                                  long waitSeconds) {
         private static QueueSnapshot none() {
-            return new QueueSnapshot(null, new QueueDisplay("UNKNOWN", QueueDisplay.Kind.QUICK_PLAY, null), 0, 0, 0);
+            return new QueueSnapshot(null, new QueueDisplay("UNKNOWN", QueueDisplay.Kind.QUICK_PLAY, null), null, 0, 0, 0);
         }
     }
 }

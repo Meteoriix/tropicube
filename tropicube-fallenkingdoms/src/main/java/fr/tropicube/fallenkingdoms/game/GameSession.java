@@ -166,6 +166,10 @@ public final class GameSession {
     }
 
     private int configuredKingdomCount(int players) {
+        if (plugin.isSoloTest()) {
+            if (players == 1) return 2;
+            throw new IllegalArgumentException("Solo tests require exactly one player");
+        }
         return KingdomAllocator.kingdomCount(players, settings.minPlayersPerKingdom(),
                 settings.maxPlayersPerKingdom(), settings.maxKingdoms());
     }
@@ -196,8 +200,13 @@ public final class GameSession {
             return;
         }
         lockingWorld = true;
-        Map<UUID, KingdomId> allocations = new KingdomAllocator().allocate(roster, layout, kingdomCount,
-                settings.minPlayersPerKingdom(), settings.maxPlayersPerKingdom(), allocationRandom);
+        Map<UUID, KingdomId> allocations;
+        if (plugin.isSoloTest()) {
+            allocations = KingdomAllocator.allocateSolo(roster.getFirst(), layout);
+        } else {
+            allocations = new KingdomAllocator().allocate(roster, layout, kingdomCount,
+                    settings.minPlayersPerKingdom(), settings.maxPlayersPerKingdom(), allocationRandom);
+        }
         plugin.lockSessionWorld(sessionId).whenComplete((ignored, failure) -> {
             if (!plugin.isEnabled()) return;
             Bukkit.getScheduler().runTask(plugin, () -> {
@@ -264,6 +273,20 @@ public final class GameSession {
         updateLootChests(seconds);
         updateHud(seconds);
         if (seconds >= timeline.forceEndAt()) finishAtTimeLimit();
+    }
+
+    /** Moves an active solo session to the next existing phase deadline. */
+    public boolean advanceSoloPhase() {
+        if (!plugin.isSoloTest() || !state.state().active()) return false;
+        int next = switch (state.state()) {
+            case PREPARATION -> timeline.pvpAt();
+            case PVP -> timeline.assaultAt();
+            case ASSAULT -> timeline.suddenDeathAt();
+            default -> timeline.forceEndAt();
+        };
+        startedAt = Math.min(startedAt, System.currentTimeMillis() - next * 1000L);
+        tick();
+        return true;
     }
 
     private void updateLootChests(int seconds) {
@@ -439,7 +462,7 @@ public final class GameSession {
         } else {
             applyCombatAttributes(player);
             if (runtime.state() != PlayerLifeState.OFFLINE) return;
-            if(!settings.disconnectCountsAsDeath()) {
+            if (plugin.isSoloTest() || !settings.disconnectCountsAsDeath()) {
                 runtime.state(PlayerLifeState.ACTIVE);
                 refreshAlliedGlowing();
                 return;
@@ -460,7 +483,10 @@ public final class GameSession {
         if (state.state() == GameState.COUNTDOWN) Bukkit.getScheduler().runTask(plugin, this::reevaluateCountdown);
         PlayerSession runtime = players.get(player.getUniqueId());
         if (!state.state().active() || runtime == null || !runtime.surviving()) return;
-        if(!settings.disconnectCountsAsDeath()){runtime.state(PlayerLifeState.OFFLINE);return;}
+        if (plugin.isSoloTest() || !settings.disconnectCountsAsDeath()) {
+            runtime.state(PlayerLifeState.OFFLINE);
+            return;
+        }
         if (settings.dropInventory()) for (var item : player.getInventory().getContents()) if (item != null && !item.getType().isAir())
             player.getWorld().dropItemNaturally(player.getLocation(), item.clone());
         player.getInventory().clear();
@@ -610,7 +636,7 @@ public final class GameSession {
             }
         });
         long alive = survivors.values().stream().filter(value -> value > 0).count();
-        if (alive <= 1) finish(new VictoryRules().lastKingdom(sessionId, survivors));
+        if (alive <= (plugin.isSoloTest() ? 0 : 1)) finish(new VictoryRules().lastKingdom(sessionId, survivors));
     }
 
     private void finishAtTimeLimit() { finish(new VictoryRules().timeLimit(sessionId, survivors())); }

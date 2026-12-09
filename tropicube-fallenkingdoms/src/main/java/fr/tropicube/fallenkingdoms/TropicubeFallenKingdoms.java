@@ -136,10 +136,14 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String action = args.length == 0 ? "status" : args[0].toLowerCase(java.util.Locale.ROOT);
         boolean host=isHost(sender);
-        if (!sender.hasPermission("fallenkingdoms.admin") && !(host&&java.util.Set.of("status","start","cancel").contains(action))) { message(sender, "fk.permission-denied"); return true; }
+        boolean hostAction = host && (java.util.Set.of("status", "start", "cancel").contains(action)
+                || (isSoloTest() && action.equals("next")));
+        if (!sender.hasPermission("fallenkingdoms.admin") && !hostAction) { message(sender, "fk.permission-denied"); return true; }
         if (action.equals("status")) status(sender);
         else if (action.equals("start")) message(sender, session.startCountdown() ? "fk.countdown-started" : "fk.transition-refused");
         else if (action.equals("cancel")) message(sender, session.cancelCountdown() ? "fk.countdown-cancelled" : "fk.transition-refused");
+        else if (action.equals("next") && isSoloTest())
+            message(sender, session.advanceSoloPhase() ? "fk.solo-phase-advanced" : "fk.transition-refused");
         else if (action.equals("stop")) { session.abort(); message(sender, "fk.stopped"); }
         else if (action.equals("reload") && stateMachine.state() == GameState.WAITING) {
             try {
@@ -157,6 +161,9 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
     }
     public boolean isHost(Player player){
         String host=System.getenv("HOST_UUID");return host!=null&&host.equalsIgnoreCase(player.getUniqueId().toString());
+    }
+    public boolean isSoloTest() {
+        return "TEST".equals(System.getenv("GAME_MODE")) && System.getenv("HOST_UUID") != null;
     }
     public MenuTemplateRegistry menuTemplates() { return menuTemplates; }
     public void refreshWaitingRoom(Player player) {
@@ -187,7 +194,7 @@ public final class TropicubeFallenKingdoms extends JavaPlugin {
                         player.eliminations(), player.deaths(), player.objectives())).toList());
         var statistics = new GameStatisticsService(core.getDatabaseManager(), core.getRedisManager());
         new GameCompletion(this, io, result.sessionId(),
-                () -> result.cause() == EndCause.ADMIN_ABORT
+                () -> result.cause() == EndCause.ADMIN_ABORT || isSoloTest()
                         ? CompletableFuture.completedFuture(null)
                         : statistics.persist(networkResult, instanceId, result.endedAt().toEpochMilli() + presentationTicks * 50),
                 () -> {

@@ -178,6 +178,13 @@ public class DockerManager implements Closeable {
         }
     }
 
+    private boolean publishHostPorts = true;
+
+    /** Controls loopback bindings for new containers while retaining Docker-network access. */
+    public void configureHostPortBindings(boolean enabled) {
+        this.publishHostPorts = enabled;
+    }
+
     /** Called once before orchestration starts. Existing limits are accounted even above the new budget. */
     public void configureMemoryBudget(long limitMiB) {
         MemoryBudget restored = new MemoryBudget(limitMiB);
@@ -405,6 +412,8 @@ public class DockerManager implements Closeable {
         requireNonBlank(instanceId, "instanceId");
         requireNonBlank(serverName, "serverName");
         Map<String, String> effectiveExtraEnv = Objects.requireNonNullElse(extraEnv, Map.of());
+        UUID testOwner = "TEST".equals(effectiveExtraEnv.get("GAME_MODE"))
+                ? UUID.fromString(effectiveExtraEnv.getOrDefault("HOST_UUID", "")) : null;
         // Try to allocate an available Minecraft port
         int port = allocatePort(template.getMinPort(), template.getMaxPort());
         if (port == -1) {
@@ -432,7 +441,11 @@ public class DockerManager implements Closeable {
         boolean customGame = Boolean.parseBoolean(effectiveExtraEnv.getOrDefault("IS_HOST", "false"));
         String configuredMode = effectiveExtraEnv.getOrDefault("GAME_MODE",
                 template.getEnvironmentVariables().get("GAME_MODE"));
-        if (customGame) {
+        if (testOwner != null) {
+            instance.setMode(InstanceMode.TEST);
+            instance.addWhitelistedPlayer(testOwner);
+            instance.setMaxPlayers(1);
+        } else if (customGame) {
             instance.setMode(InstanceMode.CUSTOM);
         } else if (configuredMode == null || configuredMode.isBlank()) {
             instance.setMode(InstanceMode.infer(template.getId(), customGame));
@@ -480,14 +493,14 @@ public class DockerManager implements Closeable {
             // --- Configuring port bindings ---
             ExposedPort exposedMinecraft = ExposedPort.tcp(25565); // Port Minecraft standard
             Ports portBindings = new Ports();
-            portBindings.bind(exposedMinecraft, Ports.Binding.bindIpAndPort("127.0.0.1", port));
+            if (publishHostPorts) portBindings.bind(exposedMinecraft, Ports.Binding.bindIpAndPort("127.0.0.1", port));
 
             List<ExposedPort> exposedPorts = new ArrayList<>();
             exposedPorts.add(exposedMinecraft);
 
             if (rconEnabled) {
                 ExposedPort exposedRcon = ExposedPort.tcp(RCON_INTERNAL_PORT);
-                portBindings.bind(exposedRcon, Ports.Binding.bindIpAndPort("127.0.0.1", rconPort));
+                if (publishHostPorts) portBindings.bind(exposedRcon, Ports.Binding.bindIpAndPort("127.0.0.1", rconPort));
                 exposedPorts.add(exposedRcon);
             }
 

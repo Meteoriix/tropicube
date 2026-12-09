@@ -160,9 +160,14 @@ public class PlayerConnectionListener {
     public void onServerPreConnect(ServerPreConnectEvent event) {
         String serverName = event.getOriginalServer().getServerInfo().getName();
         serverManager.getInstanceByName(serverName).ifPresent(instance -> {
-            if (instance.isWhitelisted()
+            boolean testUnavailable = instance.getMode() == fr.tropicube.docker.model.InstanceMode.TEST
+                    && (!TropiServerManager.soloTestsEnabled()
+                        || !instance.getStatus().acceptsGameUpdates()
+                        || instance.getStatus() == ServerInstance.Status.GAME_ENDING);
+            if (testUnavailable || (instance.isWhitelisted()
                     && !instance.isWhitelistedPlayer(event.getPlayer().getUniqueId())
-                    && !event.getPlayer().hasPermission("tropicube.bypass.whitelist")) {
+                    && (instance.getMode() == fr.tropicube.docker.model.InstanceMode.TEST
+                        || !event.getPlayer().hasPermission("tropicube.bypass.whitelist")))) {
                 event.setResult(ServerPreConnectEvent.ServerResult.denied());
                 event.getPlayer().sendMessage(lm.getComponent(event.getPlayer().getUniqueId(), "proxy.whitelist"));
             }

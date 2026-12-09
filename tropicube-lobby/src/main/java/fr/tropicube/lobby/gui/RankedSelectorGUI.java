@@ -66,12 +66,14 @@ public final class RankedSelectorGUI {
                             LangHelper.get(player, "lobby.ranked-click"));
             inventory.setItem(slot, item.glow(player).build());
         }
-        String active = plugin.getLobbyServerManager().getActiveMatchmaking(player.getUniqueId()).orElse(null);
-        if (active != null) {
+        var status = plugin.getLobbyServerManager().getMatchmakingStatus(player.getUniqueId()).orElse(null);
+        if (status != null) {
+            String active = status.templateId();
             inventory.setItem(CANCEL_SLOT, new ItemBuilder(Material.RED_DYE)
                     .name(LangHelper.get(player, "lobby.ranked-cancel-name"))
                     .lore(LangHelper.get(player, "lobby.ranked-cancel-lore",
-                            plugin.getLobbyServerManager().getTemplateDisplayName(active))).build());
+                            plugin.getLobbyServerManager().getTemplateDisplayName(active)),
+                            LangHelper.get(player, fr.tropicube.lobby.managers.LobbyServerManager.queuePhaseKey(status.phase()))).build());
         }
         inventory.setItem(BACK_SLOT, ItemBuilder.backButton(player));
         inventory.setItem(CLOSE_SLOT, ItemBuilder.closeButton(player));

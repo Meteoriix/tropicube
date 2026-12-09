@@ -90,6 +90,7 @@ public class ServerSelectorCommand implements SimpleCommand {
     }
 
     private static boolean isVisibleTo(CommandSource source, ServerInstance instance) {
+        if (instance.getMode() == fr.tropicube.docker.model.InstanceMode.TEST) return false;
         if (!instance.isWhitelisted()) return true;
         return source instanceof Player player && instance.isWhitelistedPlayer(player.getUniqueId());
     }

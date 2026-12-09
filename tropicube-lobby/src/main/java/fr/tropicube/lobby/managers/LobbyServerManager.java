@@ -1,5 +1,6 @@
 package fr.tropicube.lobby.managers;
 
+import fr.tropicube.docker.model.MatchmakingStatus;
 import fr.tropicube.core.util.BackendIo;
 import fr.tropicube.core.util.MessageStyle;
 import org.bukkit.Bukkit;
@@ -33,7 +34,8 @@ public class LobbyServerManager implements AutoCloseable {
             new AtomicReference<>(List.of());
     private final AtomicReference<Map<String, RankedQueueStats>> rankedStatsCacheRef =
             new AtomicReference<>(Map.of());
-    private final Map<UUID, String> activeMatchmakingCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, MatchmakingStatus> activeMatchmakingCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     public LobbyServerManager(TropicubeLobby plugin, RedisManager redisManager) {
         this.plugin = plugin;
@@ -48,6 +50,7 @@ public class LobbyServerManager implements AutoCloseable {
             Map<String, ServerInfo> fresh = new HashMap<>(instances.size() * 2);
 
             for (ServerInstance instance : instances) {
+                if (instance.getMode() == InstanceMode.TEST) continue;
                 if (instance.getServerName() == null || instance.getServerName().isBlank()) continue;
                 ServerInfo info = new ServerInfo(
                         instance.getServerName(),
@@ -194,7 +197,19 @@ public class LobbyServerManager implements AutoCloseable {
     }
 
     public Optional<String> getActiveMatchmaking(UUID playerId) {
+        return getMatchmakingStatus(playerId).map(MatchmakingStatus::templateId);
+    }
+
+    public Optional<MatchmakingStatus> getMatchmakingStatus(UUID playerId) {
         return Optional.ofNullable(activeMatchmakingCache.get(playerId));
+    }
+
+    public static String queuePhaseKey(MatchmakingStatus.Phase phase) {
+        return QueueDisplay.phaseKey(phase);
+    }
+
+    public void forgetMatchmakingStatus(UUID playerId) {
+        activeMatchmakingCache.remove(playerId);
     }
 
     /** Resolves an internal template identifier to its player-facing configured name. */
@@ -210,8 +225,10 @@ public class LobbyServerManager implements AutoCloseable {
     public void refreshPlayerMatchmaking(UUID playerId) {
         try {
             String template = redisManager.get("matchmaking:player:" + playerId);
-            if (template == null) activeMatchmakingCache.remove(playerId);
-            else activeMatchmakingCache.put(playerId, template);
+            var status = MatchmakingStatus.read(template,
+                    redisManager.get(MatchmakingStatus.KEY_PREFIX + playerId));
+            if (status == null) activeMatchmakingCache.remove(playerId);
+            else activeMatchmakingCache.put(playerId, status);
         } catch (RuntimeException error) {
             activeMatchmakingCache.remove(playerId);
         }

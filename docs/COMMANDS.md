@@ -199,3 +199,9 @@ Ces commandes sont réservées au compte système d'exploitation, sans nouvelle 
 Sous Windows, utiliser `python` au lieu de `python3`. Le déploiement emploie la commande console existante `/maintenance network on|off` ; ses permissions joueur restent inchangées.
 
 `python3 tools/ops/smoke_test.py <tag-UTC>` vérifie un lot dans une pile séparée (préfixe propriétaire, réseaux et volumes dédiés, ports backend décalés de 10000). Les logs restent privés sous `.runtime/smoke`.
+
+## Tests solo et diagnostic par template
+
+Sur la pile locale de test, tout joueur de niveau modérateur 3 ou supérieur peut utiliser `/tropi test sheepwars`, `/tropi test fallenkingdoms` et `/tropi test stop`. Une nouvelle session se lance depuis le lobby. La commande du même jeu rejoint une session existante. Dans Fallen Kingdoms solo, l’hôte peut avancer une phase avec `/fkadmin next`. [Démarrer la pile de test](DEVELOPMENT.md#tester-seul-un-mini-jeu)
+
+`/netdiag` affiche pour chaque template les créations Docker en cours, les serveurs qui attendent Paper, les réussites et échecs de création, le dernier délai et la moyenne jusqu’à disponibilité ainsi que les résultats des transferts orchestrés par le proxy. Les compteurs repartent de zéro au redémarrage de Velocity.

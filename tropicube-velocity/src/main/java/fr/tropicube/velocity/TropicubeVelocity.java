@@ -184,6 +184,7 @@ public class TropicubeVelocity {
         String basePath = config.node("docker", "base-path").getString("");
         dockerManager = new DockerManager(dockerHost, networkName, prefix, portStart, portEnd,
                 rconPortStart, rconPortEnd, rconPassword, basePath);
+        dockerManager.configureHostPortBindings(!TropiServerManager.soloTestsEnabled());
         dockerManager.configureMemoryBudget(config.node("docker", "memory-budget-mib").getLong(16384));
         logger.info(MessageStyle.log("PROXY", "<gray>Docker manager initialisé (base-path: {})."), basePath.isEmpty() ? "none" : basePath);
     }
@@ -321,7 +322,7 @@ public class TropicubeVelocity {
         );
         server.getCommandManager().register(
                 server.getCommandManager().metaBuilder("networkdiag").aliases("netdiag").build(),
-                new NetworkDiagnosticCommand(server, tropiServerManager, redisManager,
+                new NetworkDiagnosticCommand(server, tropiServerManager, languageManager,
                         maintenanceManager, connectionRateLimiter)
         );
         server.getCommandManager().register(

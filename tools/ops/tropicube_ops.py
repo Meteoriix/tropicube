@@ -66,9 +66,10 @@ def state_dir():
 
 
 @contextlib.contextmanager
-def operation_lock():
-    """One activation/backup per host; OS releases the lock even after process termination."""
-    with (state_dir() / "operation.lock").open("a+b") as lock:
+def operation_lock(path=None):
+    """Serializes operations on the same state, including after process termination."""
+    lock_path = state_dir() / "operation.lock" if path is None else path
+    with lock_path.open("a+b") as lock:
         if os.name == "nt":
             import msvcrt
             lock.seek(0)

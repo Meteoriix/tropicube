@@ -112,6 +112,7 @@ commands:
 
 # SheepWars
 sw:
+  summary-mode-test: "<aqua>Solo test</aqua>"
   sheep-pass-guide: "<yellow>Crouch and use the sheep on a nearby teammate to pass it."
   sheep-pass-cooldown: "<yellow>Pass available in {seconds} s."
   sheep-pass-full: "<yellow>Your teammate cannot carry another sheep."
@@ -449,6 +450,25 @@ season:
   reward-badge-radiant: "Badge Radiant"
 
 lobby:
+  queue-phase-waiting: "<gray>In queue</gray>"
+  queue-phase-preparing: "<yellow>Preparing server</yellow>"
+  queue-phase-transferring: "<aqua>Transferring</aqua>"
+  hunt-menu: "<aqua>Beacon hunt</aqua>"
+  hunt-leave-menu: "<red>Leave the hunt</red>"
+  hunt-leave-lore: "<gray>Click to leave your party’s hunt.</gray>"
+  hunt-start-lore: "<gray>Click to start the hunt with your party in this lobby.</gray>"
+  hunt-leader-only: "<yellow>Only the party leader can start the hunt.</yellow>"
+  hunt-checking: "<gray>Checking party…</gray>"
+  hunt-need-party: "<yellow>At least two party members must be in this lobby.</yellow>"
+  hunt-already-running: "<yellow>Your party already has an active hunt.</yellow>"
+  hunt-started: "<aqua>Find all {total} beacons together. Follow the arrow to the nearest beacon.</aqua>"
+  hunt-found: "<green>Beacon found · {found}/{total}</green>"
+  hunt-hint: "<aqua>{found}/{total} beacons · {direction} {distance} blocks</aqua>"
+  hunt-complete: "<green>Your party found every beacon!</green>"
+  hunt-expired: "<yellow>The hunt has expired.</yellow>"
+  hunt-ended: "<yellow>The hunt ended because fewer than two players remained.</yellow>"
+  hunt-left: "<gray>You left the beacon hunt.</gray>"
+  sb-queue-phase: "  {queue_phase}"
   game-public-empty: "<gray>No public games for this filter"
   game-server-preparing: "<tc><yellow>Preparing a server for <white>{game}</white>…"
   game-connecting: "<tc><yellow>Connecting to <white>{game}</white>…"
@@ -1261,6 +1281,7 @@ cosmetics:
   name-crystal: "<aqua>Crystal"
   name-tropical: "<aqua>Tropical melody"
 fk:
+  solo-phase-advanced: "<green>Next phase activated.</green>"
   convoy-open: "<tc><gold>A crate is available at {x}, {y}, {z}. Interact with it and bring it to your base. Sparks mark the carrier."
   convoy-dropped: "<tc><yellow>The crate was dropped at {x}, {y}, {z}."
   convoy-picked-up: "<tc><aqua>Bring the crate back to your base within {seconds} s."

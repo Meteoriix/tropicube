@@ -1,5 +1,6 @@
 package fr.tropicube.lobby.managers;
 
+import fr.tropicube.docker.model.MatchmakingStatus;
 import fr.tropicube.docker.model.InstanceMode;
 
 import java.util.Objects;
@@ -41,5 +42,13 @@ record QueueDisplay(String gameType, Kind kind, String format) {
     String decorate(String localizedGameName) {
         String base = localizedGameName + " <dark_gray>•</dark_gray> " + icon();
         return format == null ? base : base + " <dark_gray>•</dark_gray> " + format;
+    }
+
+    static String phaseKey(MatchmakingStatus.Phase phase) {
+        return switch (phase) {
+            case QUEUED -> "lobby.queue-phase-waiting";
+            case PREPARING -> "lobby.queue-phase-preparing";
+            case TRANSFERRING -> "lobby.queue-phase-transferring";
+        };
     }
 }

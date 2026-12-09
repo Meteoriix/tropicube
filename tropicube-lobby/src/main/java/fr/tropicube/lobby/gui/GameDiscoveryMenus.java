@@ -42,6 +42,7 @@ public final class GameDiscoveryMenus implements Listener, AutoCloseable {
         private Inventory inventory;
         private final Map<Integer, Runnable> actions = new HashMap<>();
         private Runnable refresh;
+        private boolean showsQueue;
         private final fr.tropicube.core.ui.MenuSession session = new fr.tropicube.core.ui.MenuSession();
         public Inventory getInventory() { return inventory; }
     }
@@ -68,6 +69,8 @@ public final class GameDiscoveryMenus implements Listener, AutoCloseable {
         Screen screen = screen(player, "game-modes", () -> openGame(player, type),
                 () -> plugin.getGuiManager().openServerTypeSelector(player),
                 ServerTypeSelectorGUI.displayType(player, type));
+        screen.showsQueue = true;
+        refreshQueue(player);
         button(player, screen, 39, Material.COMPASS, "lobby.game-public",
                 () -> plugin.getGuiManager().openServerSelector(player, type, 0));
         if (!plugin.getLobbyServerManager().getRankedTemplatesForType(type).isEmpty()) {
@@ -109,6 +112,22 @@ public final class GameDiscoveryMenus implements Listener, AutoCloseable {
                                 LangHelper.get(player, modeKey(mode.mode())));
                     }
                 }));
+    }
+
+    /** Redraws the queue indicator on the same inventory, preserving selection and navigation. */
+    public void refreshQueue(Player player) {
+        if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof Screen screen) || !screen.showsQueue) return;
+        var servers = plugin.getLobbyServerManager();
+        var status = servers.getMatchmakingStatus(player.getUniqueId()).orElse(null);
+        int slot = 37;
+        if (status == null) {
+            screen.inventory.setItem(slot, null);
+            return;
+        }
+        var definition = servers.getTemplate(status.templateId()).orElse(null);
+        Component lore = definition == null ? Component.empty()
+                : fr.tropicube.core.util.MessageStyle.component(ServerTypeSelectorGUI.displayType(player, definition.gameType()));
+        screen.inventory.setItem(slot, NetworkMenuStyle.item(Material.CLOCK, LangHelper.component(player, fr.tropicube.lobby.managers.LobbyServerManager.queuePhaseKey(status.phase())), lore));
     }
 
     /** Loads the player's saved shortcuts, including ones whose mode was disabled. */

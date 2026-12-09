@@ -95,6 +95,13 @@ lang-selector:
       display-name: "<white>Deutsch"
       lore: "<dark_gray>■<red>■<yellow>■ <dark_gray>DE <gray>— <aqua>Deutsch<br><gray>Klicken Sie, um auf Deutsch zu spielen."
 
+beacon-hunt:
+  enabled: true
+  radius-blocks: 3
+  duration-seconds: 300
+  # Horizontal [x, z] offsets from lobby.spawn.
+  offsets: [[14, 0], [0, 16], [-15, 3], [3, -18], [15, 16]]
+
 clans:
   # Private menu input expires after this delay (10..600 seconds).
   input-timeout-seconds: 120

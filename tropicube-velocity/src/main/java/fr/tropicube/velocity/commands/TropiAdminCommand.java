@@ -2,6 +2,7 @@ package fr.tropicube.velocity.commands;
 
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
+import com.velocitypowered.api.proxy.Player;
 import fr.tropicube.docker.model.ServerInstance;
 import fr.tropicube.language.PlaceholderValues;
 import fr.tropicube.velocity.managers.TropiServerManager;
@@ -50,8 +51,27 @@ public class TropiAdminCommand implements SimpleCommand {
             case "templates" -> handleTemplates(source);
             case "maintenance" -> handleMaintenance(source, args);
             case "reload" -> handleReload(source);
+            case "test" -> handleTest(source, args);
             default -> sendHelp(source);
         }
+    }
+
+    private void handleTest(CommandSource source, String[] args) {
+        if (!TropiServerManager.soloTestsEnabled() || !(source instanceof Player player)) {
+            source.sendMessage(lm.getComponent(source, "proxy.solo-disabled"));
+            return;
+        }
+        String action = args.length == 2 ? args[1].toLowerCase(Locale.ROOT) : "";
+        if (!Set.of("sheepwars", "fallenkingdoms", "stop").contains(action)) {
+            source.sendMessage(lm.getComponent(source, "proxy.solo-usage"));
+            return;
+        }
+        boolean stopping = action.equals("stop");
+        source.sendMessage(lm.getComponent(source, "proxy.solo-working"));
+        var result = stopping ? manager.stopSoloTest(player.getUniqueId()) : manager.joinSoloTest(player, action);
+        result.whenComplete((success, error) -> source.sendMessage(lm.getComponent(source,
+                error == null && Boolean.TRUE.equals(success)
+                        ? (stopping ? "proxy.solo-stopped" : "proxy.solo-joined") : "proxy.solo-failed")));
     }
 
     private void handleList(CommandSource source) {
@@ -257,10 +277,15 @@ public class TropiAdminCommand implements SimpleCommand {
     public List<String> suggest(Invocation invocation) {
         String[] args = invocation.arguments();
         if (args.length == 1) {
-            return Arrays.asList("list", "start", "stop", "kill", "info", "templates", "maintenance", "reload");
+            var actions = new ArrayList<>(List.of("list", "start", "stop", "kill", "info", "templates", "maintenance", "reload"));
+            if (TropiServerManager.soloTestsEnabled()) actions.add("test");
+            return actions;
         }
         if (args.length >= 2) {
             return switch (args[0].toLowerCase()) {
+                case "test" -> TropiServerManager.soloTestsEnabled() && args.length == 2
+                        ? filterInstanceNameSuggestions(List.of("sheepwars", "fallenkingdoms", "stop"), args[1])
+                        : List.of();
                 case "start", "maintenance" -> args.length == 2
                         ? new ArrayList<>(manager.getTemplates().keySet())
                         : Collections.emptyList();

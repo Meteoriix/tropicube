@@ -180,3 +180,11 @@ Additive migration V015 creates `tropicube_match_reward_outbox`. SheepWars recor
 ### Ranked transfers and committed game results
 
 Velocity awaits each ranked party leader’s connection result and retries failed transfers. A backend with accepted players stays available. A game transaction stores its return receipt alongside the result. A Core worker reconciles overdue receipts after the source backend stops reporting or sets `PENDING`, and promotes the Redis handoff to `READY`. Live Paper retains control of the end-of-game presentation. Velocity owns removal of the container, volume and instance keys.
+
+## Test instances and in-game queue status
+
+Velocity reuses Docker creation and lobby return for `TEST` instances. The whitelist is saved with the instance on creation. Velocity admits only the owner on the development stack. Lobby, the Velocity selector, and queues exclude test instances. The minigames suppress result persistence and its effects on ratings, progression, and rewards.
+
+Velocity owns `matchmaking:phase:<uuid>`. Each replacement is an atomic `SET` with a TTL. The 150-second preparation stage requires a matching queue reservation. A transfer expires after 15 seconds and has a unique token. Completion uses compare-and-delete to clear only the corresponding transfer. Lobby reads both keys off the Paper thread and renders the indicator in Games and the scoreboard. A reservation on its own means the player is queued.
+
+The party leader starts a beacon hunt from **Social → Party** with at least two members in the same lobby. Participants share progress. A departure or transfer removes the player, and the hunt ends when fewer than two participants remain. Lobby keeps hunt progress in memory.

@@ -22,6 +22,13 @@ public final class KingdomAllocator {
             throw new IllegalArgumentException("L'effectif ne peut pas être réparti avec ces limites.");
         return kingdoms;
     }
+    /** Places the sole tester in one of the bases already qualified for two-kingdom games. */
+    static Map<UUID, KingdomId> allocateSolo(PlayerPreference tester, List<KingdomId> layout) {
+        KingdomId preferred = tester.preferred();
+        KingdomId kingdom = preferred != null && layout.contains(preferred) ? preferred : layout.getFirst();
+        return Map.of(tester.player(), kingdom);
+    }
+
     public Map<UUID, KingdomId> allocate(Collection<PlayerPreference> preferences) {
         int kingdoms = kingdomCount(preferences.size());
         return allocate(preferences, Arrays.asList(KingdomId.values()), kingdoms, 3, 6, new Random(0));

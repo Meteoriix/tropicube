@@ -9,7 +9,8 @@ public enum SheepWarsMode {
     QUICK_PLAY(16, 2, true, false),
     RANKED_4V4(8, 8, false, true),
     RANKED_8V8(16, 16, false, true),
-    CUSTOM(16, 2, false, false);
+    CUSTOM(16, 2, false, false),
+    TEST(1, 1, false, false);
 
     private final int maximumPlayers;
     private final int minimumPlayers;
@@ -36,11 +37,13 @@ public enum SheepWarsMode {
             case RANKED_4V4 -> "sw.summary-mode-ranked-4v4";
             case RANKED_8V8 -> "sw.summary-mode-ranked-8v8";
             case CUSTOM -> "sw.summary-mode-custom";
+            case TEST -> "sw.summary-mode-test";
         };
     }
 
     /** Resolves the orchestration value while preserving legacy quick-play instances. */
     public static SheepWarsMode fromEnvironment(String value, boolean customGame) {
+        if (customGame && "TEST".equals(value)) return TEST;
         if (customGame) return CUSTOM;
         if (value == null || value.isBlank()) return QUICK_PLAY;
         try {

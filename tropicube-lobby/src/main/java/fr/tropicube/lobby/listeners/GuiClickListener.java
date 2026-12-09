@@ -541,6 +541,10 @@ public class GuiClickListener implements Listener {
             case PARTY_WARP -> player.performCommand("party warp");
             case PARTY_WARP_MEMBER -> player.performCommand("party warp " + action.argument());
             case PARTY_KICK -> player.performCommand("party kick " + action.argument());
+            case BEACON_HUNT -> {
+                plugin.getBeaconHunt().act(player, "leave".equals(action.argument()));
+                return;
+            }
         }
         if (action.type() == SocialGUI.ActionType.OPEN_CLANS
                 || action.type() == SocialGUI.ActionType.OPEN_FRIENDS

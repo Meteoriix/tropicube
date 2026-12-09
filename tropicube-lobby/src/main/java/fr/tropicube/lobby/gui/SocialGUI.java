@@ -32,6 +32,7 @@ public final class SocialGUI {
     public static final int CLANS_TAB_SLOT = 6;
     public static final int REQUESTS_SLOT = 49;
     public static final int CLOSE_SLOT = 53;
+    private static final int HUNT_SLOT = 40;
     private static final int[] ENTRY_SLOTS = {
             10, 11, 12, 13, 14, 15, 16,
             19, 20, 21, 22, 23, 24, 25,
@@ -188,6 +189,22 @@ public final class SocialGUI {
         }
     }
 
+    public static void refreshHunt(Player player, Inventory inventory, boolean enabled, boolean active) {
+        if (!enabled || !(inventory.getHolder() instanceof Holder holder) || holder.view != View.PARTY) return;
+        if (!active && !holder.actions.containsKey(51)) {
+            inventory.setItem(HUNT_SLOT, null);
+            holder.actions.remove(HUNT_SLOT);
+            return;
+        }
+        boolean leader = holder.actions.containsKey(52);
+        inventory.setItem(HUNT_SLOT, new ItemBuilder(Material.COMPASS)
+                .name(LangHelper.get(player, active ? "lobby.hunt-leave-menu" : "lobby.hunt-menu"))
+                .lore(LangHelper.get(player, active ? "lobby.hunt-leave-lore"
+                        : leader ? "lobby.hunt-start-lore" : "lobby.hunt-leader-only")).build());
+        if (active || leader) holder.actions.put(HUNT_SLOT, new Action(ActionType.BEACON_HUNT, active ? "leave" : "start"));
+        else holder.actions.remove(HUNT_SLOT);
+    }
+
     static ItemStack navigationItem(Player player, NavigationTab tab, boolean active) {
         String localizedName = LangHelper.get(player, tab.nameKey);
         ItemBuilder item = new ItemBuilder(headDatabaseIcon(headIdForLocalizedLabel(localizedName))).name(localizedName);
@@ -258,7 +275,7 @@ public final class SocialGUI {
     public record Action(ActionType type, String argument) { }
 
     public enum ActionType {
-        OPEN_FRIENDS, OPEN_PARTY, OPEN_CLANS, FRIEND_JOIN, PARTY_INVITE, OPEN_FRIEND_REQUESTS,
+        OPEN_FRIENDS, OPEN_PARTY, OPEN_CLANS, FRIEND_JOIN, PARTY_INVITE, OPEN_FRIEND_REQUESTS, BEACON_HUNT,
         OPEN_PARTY_REQUESTS, FOLLOW_TOGGLE, PARTY_WARP, PARTY_WARP_MEMBER, PARTY_KICK
     }
 
@@ -281,7 +298,7 @@ public final class SocialGUI {
 
         public View view() { return view; }
         public Action action(int slot, ClickType click) {
-            if ((slot == FRIENDS_TAB_SLOT || slot == PARTY_TAB_SLOT || slot == CLANS_TAB_SLOT) && click != ClickType.LEFT) return null;
+            if ((slot == FRIENDS_TAB_SLOT || slot == PARTY_TAB_SLOT || slot == CLANS_TAB_SLOT || slot == HUNT_SLOT) && click != ClickType.LEFT) return null;
             return actionForClick(actions.get(slot), rightClickActions.get(slot), click);
         }
         @Override public @NotNull Inventory getInventory() { return inventory; }

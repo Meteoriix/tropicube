@@ -279,6 +279,8 @@ public class GuiManager {
                 Inventory inventory = SocialGUI.build(online, view, snapshot.friends(), snapshot.partyMembers(),
                         snapshot.friendRequestCount(), snapshot.sentFriendRequestCount(), snapshot.receivedPartyInviteCount(),
                         snapshot.sentPartyInviteCount(), snapshot.party());
+                SocialGUI.refreshHunt(online, inventory, plugin.getBeaconHunt().enabled(),
+                        plugin.getBeaconHunt().isActive(playerId));
                 openGuis.put(playerId, GuiType.SOCIAL);
                 online.openInventory(inventory);
                 showHint(online, "SOCIAL", "lobby.hint-social");
@@ -472,6 +474,9 @@ public class GuiManager {
                 case SERVER_TYPE_SELECTOR -> ServerTypeSelectorGUI.refresh(plugin, p);
                 case SERVER_SELECTOR      -> ServerSelectorGUI.refresh(plugin, p);
                 case RANKED_SELECTOR      -> RankedSelectorGUI.refresh(plugin, p);
+                case BETA_SELECTOR        -> BetaQueueSelectorGUI.refresh(plugin, p);
+                case SOCIAL -> SocialGUI.refreshHunt(p, p.getOpenInventory().getTopInventory(),
+                        plugin.getBeaconHunt().enabled(), plugin.getBeaconHunt().isActive(p.getUniqueId()));
                 default -> {}
             }
         }

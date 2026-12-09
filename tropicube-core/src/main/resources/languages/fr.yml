@@ -119,6 +119,7 @@ commands:
 
 # SheepWars
 sw:
+  summary-mode-test: "<aqua>Test solo</aqua>"
   sheep-pass-guide: "<yellow>Accroupis-toi et utilise le mouton sur un allié proche pour le lui passer."
   sheep-pass-cooldown: "<yellow>Passe disponible dans {seconds} s."
   sheep-pass-full: "<yellow>Ton allié ne peut plus porter de mouton."
@@ -457,6 +458,25 @@ season:
 
 # Lobby
 lobby:
+  queue-phase-waiting: "<gray>En file d’attente</gray>"
+  queue-phase-preparing: "<yellow>Serveur en préparation</yellow>"
+  queue-phase-transferring: "<aqua>Transfert en cours</aqua>"
+  hunt-menu: "<aqua>Chasse aux balises</aqua>"
+  hunt-leave-menu: "<red>Quitter la chasse</red>"
+  hunt-leave-lore: "<gray>Clique pour quitter la chasse de ton groupe.</gray>"
+  hunt-start-lore: "<gray>Clique pour lancer la chasse avec ton groupe dans ce lobby.</gray>"
+  hunt-leader-only: "<yellow>Seul le chef de groupe peut lancer la chasse.</yellow>"
+  hunt-checking: "<gray>Vérification du groupe…</gray>"
+  hunt-need-party: "<yellow>Au moins deux membres du groupe doivent être dans ce lobby.</yellow>"
+  hunt-already-running: "<yellow>Ton groupe a déjà une chasse en cours.</yellow>"
+  hunt-started: "<aqua>Trouvez ensemble les {total} balises. Suivez la flèche vers la plus proche.</aqua>"
+  hunt-found: "<green>Balise trouvée · {found}/{total}</green>"
+  hunt-hint: "<aqua>{found}/{total} balises · {direction} {distance} blocs</aqua>"
+  hunt-complete: "<green>Votre groupe a trouvé toutes les balises !</green>"
+  hunt-expired: "<yellow>Le délai de la chasse est écoulé.</yellow>"
+  hunt-ended: "<yellow>La chasse s’arrête car il reste moins de deux participants.</yellow>"
+  hunt-left: "<gray>Tu as quitté la chasse aux balises.</gray>"
+  sb-queue-phase: "  {queue_phase}"
   game-public-empty: "<gray>Aucune partie publique pour ce filtre"
   game-server-preparing: "<tc><yellow>Serveur en préparation pour <white>{game}</white>…"
   game-connecting: "<tc><yellow>Connexion à <white>{game}</white>…"
@@ -1269,6 +1289,7 @@ cosmetics:
   name-crystal: "<aqua>Cristal"
   name-tropical: "<aqua>Mélodie tropicale"
 fk:
+  solo-phase-advanced: "<green>Phase suivante activée.</green>"
   convoy-open: "<tc><gold>Une caisse est disponible en {x}, {y}, {z}. Interagis avec elle et rapporte-la à ta base. Des étincelles signalent le porteur."
   convoy-dropped: "<tc><yellow>La caisse a été lâchée en {x}, {y}, {z}."
   convoy-picked-up: "<tc><aqua>Rapporte la caisse à ta base dans les {seconds} s restantes."

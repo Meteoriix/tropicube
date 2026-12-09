@@ -6,6 +6,9 @@ This document records functional, technical, and operational changes. Entries ar
 
 ### 2026-12-09
 
+- Add an interactive local stack and private solo testing for SheepWars and Fallen Kingdoms.
+- Report startup stages and transfer outcomes per template in `/netdiag`. Show queue, preparation, and transfer status in Games and the scoreboard.
+- Add a cooperative beacon hunt under **Social → Party**.
 - Add experimental sheep passing in custom SheepWars matches and a Fallen Kingdoms supply convoy on Cactus. Both settings are disabled by default.
 - Find JDK 25 on `PATH` during Windows deployment when `JAVA_HOME` is missing or invalid.
 

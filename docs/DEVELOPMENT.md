@@ -232,3 +232,23 @@ Pour un mini-jeu autonome :
 15. relire le diff, signaler risques et éléments non testés, vérifier Windows/Linux, reconstruire le site, exécuter le réacteur complet et committer par étapes cohérentes.
 
 Le module ne doit pas supposer une seule instance, conserver un état global entre deux parties ou faire confiance à un événement Redis sans valider l'identifiant et le propriétaire de l'instance.
+
+## Tester seul un mini-jeu
+
+Construire un lot local avec `pwsh -File deploy.ps1 -SkipRestart` sous Windows ou `./deploy.sh --skip-restart` sous Linux. Démarrer ensuite le lobby de test. Le lanceur réutilise la pile en cours ou choisit le dernier lot complet. On peut préciser le tag UTC en argument.
+
+```powershell
+python -B tools/ops/playtest.py start
+```
+
+Connecter Minecraft Java à l’adresse affichée. Après la première connexion, attribuer le niveau administrateur au profil créé dans la base de test.
+
+```powershell
+python -B tools/ops/playtest.py grant TonPseudo
+```
+
+- Depuis le lobby, lancer `/tropi test sheepwars`. Dans le menu hôte, choisir la carte et le kit puis démarrer. Une cible immobile apparaît au point de départ adverse. La cible permet de tester les dégâts applicables aux entités. Les interactions exclusivement entre joueurs requièrent plusieurs clients.
+- Lancer `/tropi test stop` pour revenir au lobby et nettoyer l’instance. Lancer ensuite `/tropi test fallenkingdoms`. Choisir carte, kit et royaume puis lancer `/fkadmin start`. `/fkadmin next` avance du stade courant au suivant, jusqu’à la fin après la mort subite.
+- Relancer la commande du même jeu pour rejoindre sa session en cours. Après deux minutes sans joueur, Velocity commence le nettoyage. `playtest.py logs` affiche les journaux. `playtest.py stop` arrête la pile et supprime ses volumes, y compris les profils de test.
+
+La pile interactive publie le port Java sur `127.0.0.1`. Les vérifications Bedrock, les files et les combats entre joueurs se font sur la pile habituelle de qualification.

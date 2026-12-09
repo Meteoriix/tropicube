@@ -112,6 +112,7 @@ commands:
 
 # SheepWars
 sw:
+  summary-mode-test: "<aqua>Solotest</aqua>"
   sheep-pass-guide: "<yellow>Schleiche und benutze das Schaf auf einen nahen Mitspieler, um es ihm zu geben."
   sheep-pass-cooldown: "<yellow>Weitergabe in {seconds} s verfügbar."
   sheep-pass-full: "<yellow>Dein Mitspieler kann kein weiteres Schaf tragen."
@@ -439,6 +440,25 @@ season:
   reward-badge-radiant: "Abzeichen Radiant"
 
 lobby:
+  queue-phase-waiting: "<gray>In der Warteschlange</gray>"
+  queue-phase-preparing: "<yellow>Server wird vorbereitet</yellow>"
+  queue-phase-transferring: "<aqua>Verbindung wird hergestellt</aqua>"
+  hunt-menu: "<aqua>Bakensuche</aqua>"
+  hunt-leave-menu: "<red>Suche verlassen</red>"
+  hunt-leave-lore: "<gray>Klicke, um die Suche deiner Gruppe zu verlassen.</gray>"
+  hunt-start-lore: "<gray>Klicke, um die Suche mit deiner Gruppe in dieser Lobby zu starten.</gray>"
+  hunt-leader-only: "<yellow>Nur der Gruppenleiter kann die Suche starten.</yellow>"
+  hunt-checking: "<gray>Gruppe wird überprüft…</gray>"
+  hunt-need-party: "<yellow>Mindestens zwei Gruppenmitglieder müssen in dieser Lobby sein.</yellow>"
+  hunt-already-running: "<yellow>Deine Gruppe hat bereits eine laufende Suche.</yellow>"
+  hunt-started: "<aqua>Findet zusammen alle {total} Baken. Folgt dem Pfeil zur nächsten Bake.</aqua>"
+  hunt-found: "<green>Bake gefunden · {found}/{total}</green>"
+  hunt-hint: "<aqua>{found}/{total} Baken · {direction} {distance} Blöcke</aqua>"
+  hunt-complete: "<green>Deine Gruppe hat alle Baken gefunden!</green>"
+  hunt-expired: "<yellow>Die Zeit für die Suche ist abgelaufen.</yellow>"
+  hunt-ended: "<yellow>Die Suche endet, weil weniger als zwei Spieler übrig sind.</yellow>"
+  hunt-left: "<gray>Du hast die Bakensuche verlassen.</gray>"
+  sb-queue-phase: "  {queue_phase}"
   game-public-empty: "<gray>Keine öffentlichen Spiele für diesen Filter"
   game-server-preparing: "<tc><yellow>Server für <white>{game}</white> wird vorbereitet …"
   game-connecting: "<tc><yellow>Verbindung zu <white>{game}</white> wird hergestellt …"
@@ -1251,6 +1271,7 @@ cosmetics:
   name-crystal: "<aqua>Kristall"
   name-tropical: "<aqua>Tropische Melodie"
 fk:
+  solo-phase-advanced: "<green>Nächste Phase aktiviert.</green>"
   convoy-open: "<tc><gold>Bei {x}, {y}, {z} steht eine Kiste. Interagiere mit ihr und bringe sie zu deiner Basis. Funken zeigen den Träger an."
   convoy-dropped: "<tc><yellow>Die Kiste wurde bei {x}, {y}, {z} fallen gelassen."
   convoy-picked-up: "<tc><aqua>Bringe die Kiste innerhalb von {seconds} s zu deiner Basis."

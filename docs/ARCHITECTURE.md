@@ -349,3 +349,11 @@ La migration additive V015 crée `tropicube_match_reward_outbox`. SheepWars écr
 ### Transferts classés et validation du résultat
 
 Velocity attend la confirmation de connexion de chaque chef de groupe classé et réessaie les transferts en échec. Un serveur ayant accepté des joueurs reste disponible. La transaction de partie écrit la preuve de retour avec le résultat. Une tâche Core réconcilie les preuves arrivées à échéance quand le backend source cesse d’émettre son signal de vie ou publie `PENDING`, puis autorise le retour Redis avec `READY`. Paper reste responsable de la présentation de fin de partie tant qu’il est actif. Velocity supprime le conteneur, son volume et les clés d’instance.
+
+## Instances de test et attente en jeu
+
+Velocity réutilise la création Docker et le retour au lobby pour les instances `TEST`. La whitelist est enregistrée avec l’instance dès la création. Le proxy n’admet que le propriétaire sur la pile de développement. Le Lobby, le sélecteur proxy et les files écartent les tests. Les mini-jeux inhibent la persistance des résultats et les effets associés au classement, à la progression et aux récompenses.
+
+Velocity est le seul auteur de `matchmaking:phase:<uuid>`. Chaque remplacement est un `SET` avec TTL. La préparation expire après 150 secondes et n’est lue que si le template correspond à la réservation existante. Le transfert expire après 15 secondes et porte un jeton unique effacé par comparaison de valeur à la fin de l’appel. Le Lobby lit ces clés hors du thread Paper et rend l’indicateur dans Jeux et le scoreboard. La réservation existante seule indique une file en attente.
+
+La chasse aux balises se lance depuis **Social → Groupe** par le chef avec au moins deux membres présents dans le même lobby. Les participants partagent les découvertes. Les transferts et départs retirent le joueur, et la chasse se termine s’il reste moins de deux participants. La progression vit en mémoire dans le Lobby.

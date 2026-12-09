@@ -108,3 +108,9 @@ Officers and the owner may invite; officers may remove members, while the owner 
 ## Local operations
 
 Use `python3 tools/ops/tropicube_ops.py backup`, `diagnose`, `verify-backup <directory>` or `activate <UTC-lot>` from the operations account. These add no Minecraft permissions. `python3 tools/ops/integration_tests.py` runs disposable MySQL/Redis checks; `python3 tools/ops/smoke_test.py <UTC-lot>` checks isolated proxy/backend startup and shutdown. On Windows use `python`.
+
+## Solo testing and per-template diagnostics
+
+On the local test stack, moderator level 3 and above grants access to `/tropi test sheepwars`, `/tropi test fallenkingdoms`, and `/tropi test stop`. Start a new session from the lobby or run the same game command to rejoin its existing session. In solo Fallen Kingdoms, the host can advance a phase with `/fkadmin next`. [Start the test stack](DEVELOPMENT.md#playtest-a-minigame-solo)
+
+`/netdiag` shows pending Docker creations, servers waiting for Paper, successful and failed starts, the latest and mean time to readiness, and proxy-managed transfer outcomes per template. Velocity resets these counters when it restarts.
